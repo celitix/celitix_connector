@@ -7,12 +7,9 @@ import { bodyOf, pathId, queryId, queryText } from "../../lib/http";
 import { input, ms, rec, stableStringify } from "../../lib/json";
 import { prisma } from "../../lib/prisma";
 import { userOf } from "../../middleware/panelAuth";
-import {
-  enabledEvents,
-  eventByKey,
-  type EventDefinition,
-} from "../integrations/catalog";
-import { demoPayload, maskPhone, normalize } from "../integrations/payload";
+import { enabledEvents, type EventDefinition } from "../integrations/catalog";
+import { maskPhone } from "../integrations/payload";
+import { eventOf, platformOf } from "../integrations/platforms";
 import { requireStore } from "../shopify/store.service";
 import { CelitixError, celitix, fetchPanelApiKey } from "./celitix";
 import { matches, parseConditions, storedConditions } from "./conditions";
@@ -123,7 +120,7 @@ const toMessage = async (row: MessageRule) => {
   const store = await prisma.store.findFirst({
     where: { id: row.storeId, userSrno: row.userSrno },
   });
-  const definition = eventByKey(row.event);
+  const definition = store ? eventOf(store.platform, row.event) : null;
   let status = "paused";
   if (row.enabled) status = row.lastStatus === "failed" ? "failed" : "active";
   return {
@@ -254,7 +251,7 @@ const parseRule = async (
   );
   if (store.status === "disconnected")
     throw new HttpError(409, "Reconnect the store first");
-  const definition = eventByKey(body.event);
+  const definition = eventOf(store.platform, body.event);
   if (!definition) throw new HttpError(400, "Choose a supported event");
   if (
     typeof body.channel !== "string" ||
@@ -364,7 +361,12 @@ messagingRouter.post("/messages/:id/test", async (req, res) => {
   const row = await requireRule(userSrno, req.params.id);
   const store = await requireStore(String(row.storeId), userSrno);
   const template = asTemplate(row.template);
-  const normalized = normalize(row.event, demoPayload(row.event), store);
+  const platform = platformOf(store.platform);
+  const normalized = platform.normalize(
+    row.event,
+    platform.demoPayload(row.event),
+    store,
+  );
   const { values, missing } = resolveVariables(
     template.variables,
     asBindings(row.variables),
@@ -407,7 +409,7 @@ messagingRouter.patch("/messages/:id", async (req, res) => {
     if (!enabledEvents(store).includes(row.event)) {
       throw new HttpError(
         409,
-        `Enable "${eventByKey(row.event)?.label ?? row.event}" for this store first`,
+        `Enable "${eventOf(store.platform, row.event)?.label ?? row.event}" for this store first`,
       );
     }
     if (!(await hasSettings(userSrno))) {

@@ -10,6 +10,8 @@ import { userOf } from "../../middleware/panelAuth";
 import { EVENTS } from "../integrations/catalog";
 import { maskPayload } from "../integrations/payload";
 import { OPERATORS } from "../messaging/conditions";
+import * as lsq from "../leadsquared/service";
+import * as woo from "../woocommerce/service";
 import * as stores from "./store.service";
 
 const EVENT_STATUSES = [
@@ -37,7 +39,7 @@ storeRouter.get("/config", (_req, res) => {
       googleOauthEnabled: false,
       slackOauthEnabled: false,
       slackEventsEnabled: false,
-      wooAuthorizeEnabled: false,
+      wooAuthorizeEnabled: features.webhooksEnabled,
       webhooksEnabled: features.webhooksEnabled,
       scopes: shopifyScopes,
       apiVersion: env.SHOPIFY_API_VERSION,
@@ -48,9 +50,47 @@ storeRouter.get("/config", (_req, res) => {
   });
 });
 
+// The Shopify screens only know Shopify stores; every platform is under /v1/integrations.
 storeRouter.get("/stores", async (req, res) => {
   const rows = await stores.listStores(userOf(req));
-  res.json({ success: true, data: rows.map(stores.toPublicStore) });
+  res.json({
+    success: true,
+    data: rows
+      .filter((s) => s.platform === "shopify")
+      .map(stores.toPublicStore),
+  });
+});
+
+// ---- LeadSquared ----
+storeRouter.post("/stores/leadsquared/connect", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(await lsq.connect(userOf(req), bodyOf(req))),
+  });
+});
+
+// ---- WooCommerce ----
+storeRouter.post("/stores/woocommerce/connect", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(await woo.connect(userOf(req), bodyOf(req))),
+  });
+});
+
+storeRouter.post("/stores/woocommerce/authorize/start", async (req, res) => {
+  res.json({
+    success: true,
+    data: await woo.startAuthorize(userOf(req), bodyOf(req)),
+  });
+});
+
+storeRouter.post("/stores/woocommerce/authorize/complete", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(
+      await woo.completeAuthorize(userOf(req), bodyOf(req).pendingId),
+    ),
+  });
 });
 
 storeRouter.post("/stores/connect", async (req, res) => {

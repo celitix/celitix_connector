@@ -9,6 +9,15 @@ import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
 import { addLog } from "../activity/activityLog";
 import { enabledEvents, eventByKey } from "../integrations/catalog";
+import * as lsq from "../leadsquared/service";
+import * as woo from "../woocommerce/service";
+
+/** Every platform but Shopify has its own service; Shopify is handled here. */
+const CONNECTORS = { woocommerce: woo, leadsquared: lsq } as const;
+const connectorOf = (store: Store) =>
+  Object.hasOwn(CONNECTORS, store.platform)
+    ? CONNECTORS[store.platform as keyof typeof CONNECTORS]
+    : null;
 import { readShop, SHOP_QUERY, shopifyClient } from "./adminClient";
 import { buildAuthorizeUrl, type TokenSet, tokenApi } from "./oauth";
 import { isShopDomain, normalizeShopDomain } from "./shopDomain";
@@ -380,8 +389,13 @@ export const connectWithCredentials = async (
   throw new HttpError(400, "Unknown connection method");
 };
 
+// verify, syncStoreWebhooks, setEvents and disconnect serve every platform: other
+// platforms than Shopify are handed to their own service.
+
 export const verify = async (userSrno: string, id: unknown) => {
   const store = await requireStore(id, userSrno);
+  const other = connectorOf(store);
+  if (other) return toPublicStore(await other.verify(store));
   const details = readShop(await shopifyClient.query(store.id, SHOP_QUERY));
   const updated = await prisma.store.update({
     where: { id: store.id },
@@ -397,8 +411,12 @@ export const verify = async (userSrno: string, id: unknown) => {
   return toPublicStore(updated);
 };
 
-export const syncStoreWebhooks = async (userSrno: string, id: unknown) =>
-  toPublicStore(await sync(await requireStore(id, userSrno)));
+export const syncStoreWebhooks = async (userSrno: string, id: unknown) => {
+  const store = await requireStore(id, userSrno);
+  return toPublicStore(
+    await (connectorOf(store)?.syncWebhooks(store) ?? sync(store)),
+  );
+};
 
 /** Saves only the events Shopify confirmed; the rest are reported as failed. */
 export const setEvents = async (
@@ -407,6 +425,8 @@ export const setEvents = async (
   requested: unknown,
 ) => {
   const store = await requireStore(id, userSrno);
+  const other = connectorOf(store);
+  if (other) return other.setEvents(store, requested);
   if (
     !Array.isArray(requested) ||
     requested.length > 50 ||
@@ -450,6 +470,8 @@ export const setEvents = async (
 /** First call disconnects and keeps the history; a second call removes the store. */
 export const disconnect = async (userSrno: string, id: unknown) => {
   const store = await requireStore(id, userSrno);
+  const other = connectorOf(store);
+  if (other) return other.disconnect(store);
   if (store.status === "disconnected") {
     await prisma.store.delete({ where: { id: store.id } });
     return { removed: true, webhooksRemoved: true, mappingsDisabled: true };

@@ -4,8 +4,8 @@ import { decrypt, sha256 } from "../../lib/crypto";
 import { type Rec, rec, text } from "../../lib/json";
 import { prisma } from "../../lib/prisma";
 import { addLog } from "../activity/activityLog";
-import { eventsForTopic } from "../integrations/catalog";
-import { maskPhone, normalize } from "../integrations/payload";
+import { maskPhone } from "../integrations/payload";
+import { eventsForDelivery, platformOf } from "../integrations/platforms";
 import { CelitixError, celitix } from "./celitix";
 import {
   matches,
@@ -67,8 +67,10 @@ export const runMessages = async (event: Event, payload: Rec, store: Store) => {
     duplicates: 0,
     skipped: 0,
   };
-  const definitions = eventsForTopic(event.topic);
+  // One delivery can stand for several events (e.g. an order update with a new status).
+  const definitions = eventsForDelivery(store.platform, event.topic, payload);
   if (!definitions.length) return result;
+  const { normalize } = platformOf(store.platform);
 
   const rules = await prisma.messageRule.findMany({
     where: {

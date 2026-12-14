@@ -12,14 +12,14 @@ import { userOf } from "../../middleware/panelAuth";
 import { drainSoon } from "../events/worker";
 import * as stores from "../shopify/store.service";
 import { parseWebhookStatus } from "../shopify/webhookTopics";
+import { enabledEvents, PLATFORMS } from "./catalog";
+import { maskPayload } from "./payload";
 import {
-  enabledEvents,
-  EVENTS,
-  eventByKey,
-  eventsForTopic,
-  PLATFORMS,
-} from "./catalog";
-import { maskPayload, normalize } from "./payload";
+  eventOf,
+  eventsForDelivery,
+  platformOf,
+  topicLabel,
+} from "./platforms";
 
 /** Log status shown to users -> stored event status. */
 const LOG_STATUSES: Record<string, string> = {
@@ -89,12 +89,15 @@ const eventsOf = (store: Store) => {
   return {
     connection_id: store.id,
     webhooks_available: features.webhooksEnabled,
-    events: EVENTS.map(({ event, label, group, topic, fields }) => {
-      const failure = status?.failed.find((f) => f.topic === topic);
+    events: platformOf(store.platform).events.map((definition) => {
+      const { event, label, group, topic, topics, fields } = definition;
+      const failure = status?.failed.find((f) => topics.includes(f.topic));
       let state = "not_selected";
       if (failure) state = "failed";
       else if (selected.has(event))
-        state = status?.registered.includes(topic) ? "subscribed" : "pending";
+        state = topics.every((t) => status?.registered.includes(t))
+          ? "subscribed"
+          : "pending";
       return {
         event,
         label,
@@ -291,11 +294,8 @@ const rowId = (eventId: number, executionId?: number | null) =>
   executionId ? `${eventId}-${executionId}` : String(eventId);
 
 const toLog = (event: LogEvent, x: LogExecution | null) => {
-  const found = eventsForTopic(event.topic)[0];
-  const definition = {
-    event: found?.event ?? null,
-    label: found?.label ?? event.topic,
-  };
+  // A WooCommerce topic stands for several events, so it is named by the topic.
+  const definition = topicLabel(event.store.platform, event.topic);
   const status = rowStatus(event, x);
   const reason = x
     ? x.status === "success"
@@ -355,7 +355,7 @@ integrationsRouter.get("/logs", async (req, res) => {
   if (platform) where.push(Prisma.sql`s.platform = ${platform}`);
   if (eventKey)
     where.push(
-      Prisma.sql`e.topic = ${eventByKey(eventKey)?.topic ?? "__none__"}`,
+      Prisma.sql`e.topic = ${eventOf(platform, eventKey)?.topic ?? "__none__"}`,
     );
   if (from) where.push(Prisma.sql`e.received_at >= ${new Date(from)}`);
   if (to) where.push(Prisma.sql`e.received_at < ${new Date(to)}`);
@@ -440,7 +440,8 @@ const requireLog = async (userSrno: string, id: unknown) => {
 integrationsRouter.get("/logs/:id", async (req, res) => {
   const { event, execution } = await requireLog(userOf(req), req.params.id);
   const payload = rec(JSON.parse(decrypt(event.payloadEnc) ?? "{}"));
-  const definition = eventsForTopic(event.topic)[0];
+  const platform = event.store.platform;
+  const definition = eventsForDelivery(platform, event.topic, payload)[0];
   res.json({
     success: true,
     data: {
@@ -448,7 +449,7 @@ integrationsRouter.get("/logs/:id", async (req, res) => {
       payload: maskPayload(payload),
       normalized: definition
         ? maskPayload(
-            normalize(definition.event, payload, {
+            platformOf(platform).normalize(definition.event, payload, {
               name: event.store.name,
               shopDomain: event.store.shopDomain,
             }),

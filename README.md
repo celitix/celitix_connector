@@ -70,14 +70,18 @@ binding a port.
 
 ## Connectors
 
-Ported from the earlier `zalo/server` one connector at a time. **Shopify** is done:
+Ported from the earlier `zalo/server` one connector at a time. **Shopify**,
+**WooCommerce** and **LeadSquared** are done:
 
-| Area                     | Paths                                                                 |
-| ------------------------ | --------------------------------------------------------------------- |
-| Shopify (signed, public) | `GET /oauth/callback`, `POST /webhooks/shopify`                       |
-| Stores (panel login)     | `/api/me`, `/api/config`, `/api/stores…`, `/api/events…`, `/api/logs` |
-| Integration screens      | `/api/v1/integrations` — connections, events, logs                    |
-| WhatsApp / SMS messages  | `/api/v1/integrations/messaging/…`, `/api/v1/integrations/messages…`  |
+| Area                         | Paths                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Shopify (signed, public)     | `GET /oauth/callback`, `POST /webhooks/shopify`                                                         |
+| WooCommerce (signed, public) | `POST /webhooks/woocommerce/:id`, `POST /oauth/woocommerce/callback`, `GET …/return`                    |
+| Stores (panel login)         | `/api/me`, `/api/config`, `/api/stores…`, `/api/events…`, `/api/logs`                                   |
+| WooCommerce (panel login)    | `POST /api/stores/woocommerce/connect`, `POST /api/stores/woocommerce/authorize/{start,complete}`       |
+| LeadSquared                  | `HEAD`/`POST /webhooks/leadsquared/:id?topic=…` (secret header), `POST /api/stores/leadsquared/connect` |
+| Integration screens          | `/api/v1/integrations` — connections, events, logs                                                      |
+| WhatsApp / SMS messages      | `/api/v1/integrations/messaging/…`, `/api/v1/integrations/messages…`                                    |
 
 Security:
 
@@ -85,6 +89,11 @@ Security:
   account it is; that `userSrno` scopes every query. A `?userSrno=` that differs is a 403.
 - Shopify webhooks and the OAuth callback are checked by HMAC; OAuth codes are parked
   and can only be completed by the account that started the flow.
+- WooCommerce webhooks are checked by HMAC with each store's own secret. Store addresses
+  are the user's, so calls to them go only to public `https://` hosts, pinned to the
+  checked address (no requests into your own network), without following redirects.
+- LeadSquared keys are only sent to LeadSquared's own regional API hosts. Its webhooks
+  carry a per-account secret header; only the lead fields that are used are stored.
 - Credentials, the Celitix API key and webhook payloads are stored AES-256-GCM encrypted.
 - Rate limits per address and per account; JSON bodies capped at 100 KB, webhooks at 2 MB.
 

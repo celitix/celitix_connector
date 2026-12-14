@@ -11,24 +11,29 @@ datasource db {
 // Child rows point at their parent with (id, user_srno) together, so the database itself
 // refuses a child whose user_srno differs from its parent's.
 
-/// A connected account on a platform (a Shopify store today).
+/// A connected account on a platform (a Shopify or WooCommerce store).
 model Store {
   id               Int       @id @default(autoincrement())
   userSrno         String    @map("user_srno") @db.VarChar(32)
+  /// shopify | woocommerce
   platform         String    @default("shopify") @db.VarChar(32)
-  /// One store belongs to one panel account at a time.
+  /// One store belongs to one panel account at a time. Shopify: the myshopify domain;
+  /// WooCommerce: the site address without https:// (e.g. example.com/shop).
   shopDomain       String    @unique @map("shop_domain") @db.VarChar(255)
   name             String?   @db.VarChar(255)
   email            String?   @db.VarChar(255)
   currency         String?   @db.VarChar(16)
   timezone         String?   @db.VarChar(64)
-  /// oauth | access_token | client_credentials
+  /// oauth | access_token | client_credentials | api_keys
   authType         String    @map("auth_type") @db.VarChar(32)
   clientId         String?   @map("client_id") @db.VarChar(255)
   /// AES-256-GCM ciphertexts; plaintext credentials are never stored.
+  /// WooCommerce: access token = consumer key, client secret = consumer secret.
   clientSecretEnc  String?   @map("client_secret_enc") @db.Text
   accessTokenEnc   String?   @map("access_token_enc") @db.Text
   refreshTokenEnc  String?   @map("refresh_token_enc") @db.Text
+  /// WooCommerce: the secret its webhooks are signed with (one per store).
+  webhookSecretEnc String?   @map("webhook_secret_enc") @db.Text
   tokenExpiresAt   DateTime? @map("token_expires_at") @db.DateTime(3)
   refreshExpiresAt DateTime? @map("refresh_expires_at") @db.DateTime(3)
   scopes           String    @default("") @db.VarChar(2000)

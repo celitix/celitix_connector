@@ -2,7 +2,7 @@
 
 export interface Field {
   path: string;
-  type: "text" | "number" | "phone" | "email";
+  type: "text" | "number" | "phone" | "email" | "date";
   label: string;
 }
 
@@ -10,13 +10,18 @@ export interface EventDefinition {
   group: string;
   event: string;
   label: string;
+  /** The main webhook topic, shown in the panel. */
   topic: string;
+  /** Every webhook topic the event listens to. */
+  topics: string[];
+  /** Only deliveries whose record has this status stand for the event. */
+  status?: string;
   fields: Field[];
   /** A state change: one record can trigger it only once. */
   once: boolean;
 }
 
-/** Only Shopify is ported so far; the rest stay listed as not yet available. */
+/** Shopify, WooCommerce and LeadSquared are ported so far; the rest stay listed as not yet available. */
 export const PLATFORMS = [
   [
     "shopify",
@@ -30,14 +35,14 @@ export const PLATFORMS = [
     "WooCommerce",
     "E-commerce",
     "Send WhatsApp and SMS messages for your WordPress store orders and customers.",
-    false,
+    true,
   ],
   [
     "leadsquared",
     "LeadSquared",
     "CRM",
     "Send WhatsApp and SMS messages when a lead is created or changes stage.",
-    false,
+    true,
   ],
   [
     "zoho",
@@ -96,14 +101,17 @@ export const PLATFORMS = [
   available: available as boolean,
 }));
 
-const field = (path: string, type: Field["type"]): Field => ({
+export const field = (path: string, type: Field["type"]): Field => ({
   path,
   type,
   label: path,
 });
 
-const STORE = [field("store.name", "text"), field("store.domain", "text")];
-const CUSTOMER = [
+export const STORE = [
+  field("store.name", "text"),
+  field("store.domain", "text"),
+];
+export const CUSTOMER = [
   field("customer.name", "text"),
   field("customer.first_name", "text"),
   field("customer.phone", "phone"),
@@ -135,9 +143,17 @@ const define = (
   topic: string,
   fields: Field[],
   once = true,
-): EventDefinition => ({ group, event, label, topic, fields, once });
+): EventDefinition => ({
+  group,
+  event,
+  label,
+  topic,
+  topics: [topic],
+  fields,
+  once,
+});
 
-/** Every event is offered; Shopify refuses the ones the app has no permission for. */
+/** Shopify's events. Every event is offered; Shopify refuses the ones the app has no permission for. */
 export const EVENTS: EventDefinition[] = [
   define(
     "Orders",
@@ -227,12 +243,9 @@ export const EVENTS: EventDefinition[] = [
   ),
 ];
 
+/** A Shopify event by its key. For any platform, use eventOf in ./platforms. */
 export const eventByKey = (key: unknown): EventDefinition | null =>
   EVENTS.find((e) => e.event === key) ?? null;
-
-/** Every event one delivery stands for. */
-export const eventsForTopic = (topic: string): EventDefinition[] =>
-  EVENTS.filter((e) => e.topic === topic);
 
 export const enabledEvents = (store: { enabledEvents: unknown }): string[] =>
   Array.isArray(store.enabledEvents)

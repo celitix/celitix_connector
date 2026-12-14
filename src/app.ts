@@ -10,11 +10,16 @@ import { HttpError, NotFoundError } from "./lib/errors";
 import { rec } from "./lib/json";
 import { requirePanelUser, userOf } from "./middleware/panelAuth";
 import { integrationsRouter } from "./modules/integrations/integrations.routes";
+import { lsqWebhookRouter } from "./modules/leadsquared/public.routes";
 import { messagingRouter } from "./modules/messaging/messaging.routes";
 import { ShopifyApiError } from "./modules/shopify/adminClient";
 import { ShopifyAuthError } from "./modules/shopify/oauth";
 import { shopifyPublicRouter } from "./modules/shopify/public.routes";
 import { storeRouter } from "./modules/shopify/store.routes";
+import {
+  wooOauthRouter,
+  wooWebhookRouter,
+} from "./modules/woocommerce/public.routes";
 
 export const app = express();
 
@@ -59,9 +64,11 @@ app.get("/health", (_req, res) => {
   res.status(200).json({ status: "ok", uptime: process.uptime() });
 });
 
-// Shopify delivers webhooks in bursts, so they skip the per-address limit. They are
+// Stores deliver webhooks in bursts, so they skip the per-address limit. They are
 // authenticated by their HMAC signature, and read their own raw body.
 app.use(shopifyPublicRouter);
+app.use(wooWebhookRouter);
+app.use(lsqWebhookRouter);
 
 app.use(
   rateLimit({
@@ -75,6 +82,8 @@ app.use(
     },
   }),
 );
+// Reads its own raw body, so it comes before the JSON parser.
+app.use(wooOauthRouter);
 app.use(express.json({ limit: "100kb" }));
 
 // Everything under /api needs a panel login; the account comes only from the token.
