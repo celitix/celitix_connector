@@ -9,11 +9,17 @@ import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
 import { addLog } from "../activity/activityLog";
 import { enabledEvents, eventByKey } from "../integrations/catalog";
+import { formsConnector, sheetsConnector } from "../google/service";
 import * as lsq from "../leadsquared/service";
 import * as woo from "../woocommerce/service";
 
 /** Every platform but Shopify has its own service; Shopify is handled here. */
-const CONNECTORS = { woocommerce: woo, leadsquared: lsq } as const;
+const CONNECTORS = {
+  woocommerce: woo,
+  leadsquared: lsq,
+  googlesheets: sheetsConnector,
+  googleforms: formsConnector,
+} as const;
 const connectorOf = (store: Store) =>
   Object.hasOwn(CONNECTORS, store.platform)
     ? CONNECTORS[store.platform as keyof typeof CONNECTORS]

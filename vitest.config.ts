@@ -20,6 +20,8 @@ export default defineConfig({
       SHOPIFY_API_KEY: "platform-api-key",
       SHOPIFY_API_SECRET: "platform-app-secret-123",
       CORS_ORIGIN: "http://localhost:5173",
+      GOOGLE_CLIENT_ID: "google-client-id.apps.googleusercontent.com",
+      GOOGLE_CLIENT_SECRET: "google-client-secret",
     },
   },
 });

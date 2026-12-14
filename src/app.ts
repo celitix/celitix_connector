@@ -10,6 +10,10 @@ import { HttpError, NotFoundError } from "./lib/errors";
 import { rec } from "./lib/json";
 import { requirePanelUser, userOf } from "./middleware/panelAuth";
 import { integrationsRouter } from "./modules/integrations/integrations.routes";
+import {
+  googleOauthRouter,
+  googleWebhookRouter,
+} from "./modules/google/public.routes";
 import { lsqWebhookRouter } from "./modules/leadsquared/public.routes";
 import { messagingRouter } from "./modules/messaging/messaging.routes";
 import { ShopifyApiError } from "./modules/shopify/adminClient";
@@ -69,6 +73,7 @@ app.get("/health", (_req, res) => {
 app.use(shopifyPublicRouter);
 app.use(wooWebhookRouter);
 app.use(lsqWebhookRouter);
+app.use(googleWebhookRouter);
 
 app.use(
   rateLimit({
@@ -84,6 +89,7 @@ app.use(
 );
 // Reads its own raw body, so it comes before the JSON parser.
 app.use(wooOauthRouter);
+app.use(googleOauthRouter);
 app.use(express.json({ limit: "100kb" }));
 
 // Everything under /api needs a panel login; the account comes only from the token.

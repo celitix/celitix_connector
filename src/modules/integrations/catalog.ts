@@ -21,7 +21,7 @@ export interface EventDefinition {
   once: boolean;
 }
 
-/** Shopify, WooCommerce and LeadSquared are ported so far; the rest stay listed as not yet available. */
+/** Shopify, WooCommerce, LeadSquared and Google Sheets/Forms are ported so far; the rest stay listed as not yet available. */
 export const PLATFORMS = [
   [
     "shopify",
@@ -77,14 +77,14 @@ export const PLATFORMS = [
     "Google Sheets",
     "Spreadsheet",
     "Send WhatsApp and SMS messages when a new lead row is ready in your sheet.",
-    false,
+    true,
   ],
   [
     "googleforms",
     "Google Forms",
     "Forms",
     "Send WhatsApp and SMS messages when someone submits your form.",
-    false,
+    true,
   ],
   [
     "slack",

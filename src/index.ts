@@ -3,9 +3,12 @@ import { env, features } from "./lib/env";
 import { logger } from "./lib/logger";
 import { prisma } from "./lib/prisma";
 import { startWorker, stopWorker } from "./modules/events/worker";
+import { startPolling, stopPolling } from "./modules/google/service";
 
 const server = app.listen(env.PORT, () => {
   startWorker();
+  // Google Sheets and Forms are read on change notifications and by backup checks.
+  startPolling();
   logger.info(
     { oauth: features.shopifyOauthEnabled, webhooks: features.webhooksEnabled },
     `Server is running on port ${env.PORT}`,
@@ -25,6 +28,12 @@ async function shutdown(signal: string): Promise<void> {
   server.close((err) => {
     if (err) logger.error({ err }, "Error closing HTTP server");
   });
+
+  try {
+    await stopPolling();
+  } catch (err) {
+    logger.error({ err }, "Error stopping Google polling");
+  }
 
   try {
     await stopWorker();

@@ -12,7 +12,14 @@ import {
   lsqDemoPayload,
   normalizeLead,
 } from "../leadsquared/events";
-import { EVENTS, type EventDefinition } from "./catalog";
+import {
+  FORMS_EVENTS,
+  googleDemoPayload,
+  googleFields,
+  normalizeGoogle,
+  SHEETS_EVENTS,
+} from "../google/events";
+import { EVENTS, type EventDefinition, type Field } from "./catalog";
 import { demoPayload, normalize } from "./payload";
 
 export interface StoreRef {
@@ -20,12 +27,20 @@ export interface StoreRef {
   shopDomain: string;
 }
 
+/** What a platform needs to know of a store beyond its name. */
+export interface StoreLike extends StoreRef {
+  platform: string;
+  webhookStatus: unknown;
+}
+
 export interface Platform {
   events: EventDefinition[];
   /** Log labels for topics that stand for several events. */
   topicLabels: Record<string, string>;
   normalize: (eventKey: string, payload: Rec, store: StoreRef) => Rec;
-  demoPayload: (eventKey: string) => Rec;
+  demoPayload: (eventKey: string, store: StoreLike) => Rec;
+  /** Fields that follow the store's own file (Google's columns or questions). */
+  fieldsOf?: (store: StoreLike, definition: EventDefinition) => Field[];
 }
 
 const SHOPIFY: Platform = {
@@ -49,6 +64,20 @@ const BY_NAME: Record<string, Platform> = {
     normalize: normalizeLead,
     demoPayload: lsqDemoPayload,
   },
+  googlesheets: {
+    events: SHEETS_EVENTS,
+    topicLabels: {},
+    normalize: normalizeGoogle("googlesheets"),
+    demoPayload: googleDemoPayload,
+    fieldsOf: googleFields,
+  },
+  googleforms: {
+    events: FORMS_EVENTS,
+    topicLabels: {},
+    normalize: normalizeGoogle("googleforms"),
+    demoPayload: googleDemoPayload,
+    fieldsOf: googleFields,
+  },
 };
 
 /** Stores saved before the platform column default to Shopify. */
@@ -62,6 +91,20 @@ export const eventOf = (
   key: unknown,
 ): EventDefinition | null =>
   platformOf(platform).events.find((e) => e.event === key) ?? null;
+
+/** A store's events, with the fields of its own file where the platform has them. */
+export const storeEvents = (store: StoreLike): EventDefinition[] => {
+  const { events, fieldsOf } = platformOf(store.platform);
+  return fieldsOf
+    ? events.map((e) => ({ ...e, fields: fieldsOf(store, e) }))
+    : events;
+};
+
+export const storeEventOf = (
+  store: StoreLike,
+  key: unknown,
+): EventDefinition | null =>
+  storeEvents(store).find((e) => e.event === key) ?? null;
 
 /** Every event one delivery stands for (e.g. an order update with a new status). */
 export const eventsForDelivery = (

@@ -71,17 +71,19 @@ binding a port.
 ## Connectors
 
 Ported from the earlier `zalo/server` one connector at a time. **Shopify**,
-**WooCommerce** and **LeadSquared** are done:
+**WooCommerce**, **LeadSquared**, **Google Sheets** and **Google Forms** are done:
 
-| Area                         | Paths                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Shopify (signed, public)     | `GET /oauth/callback`, `POST /webhooks/shopify`                                                         |
-| WooCommerce (signed, public) | `POST /webhooks/woocommerce/:id`, `POST /oauth/woocommerce/callback`, `GET …/return`                    |
-| Stores (panel login)         | `/api/me`, `/api/config`, `/api/stores…`, `/api/events…`, `/api/logs`                                   |
-| WooCommerce (panel login)    | `POST /api/stores/woocommerce/connect`, `POST /api/stores/woocommerce/authorize/{start,complete}`       |
-| LeadSquared                  | `HEAD`/`POST /webhooks/leadsquared/:id?topic=…` (secret header), `POST /api/stores/leadsquared/connect` |
-| Integration screens          | `/api/v1/integrations` — connections, events, logs                                                      |
-| WhatsApp / SMS messages      | `/api/v1/integrations/messaging/…`, `/api/v1/integrations/messages…`                                    |
+| Area                         | Paths                                                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Shopify (signed, public)     | `GET /oauth/callback`, `POST /webhooks/shopify`                                                                   |
+| WooCommerce (signed, public) | `POST /webhooks/woocommerce/:id`, `POST /oauth/woocommerce/callback`, `GET …/return`                              |
+| Stores (panel login)         | `/api/me`, `/api/config`, `/api/stores…`, `/api/events…`, `/api/logs`                                             |
+| WooCommerce (panel login)    | `POST /api/stores/woocommerce/connect`, `POST /api/stores/woocommerce/authorize/{start,complete}`                 |
+| LeadSquared                  | `HEAD`/`POST /webhooks/leadsquared/:id?topic=…` (secret header), `POST /api/stores/leadsquared/connect`           |
+| Google (public)              | `GET /oauth/google/callback`, `POST /webhooks/google/drive`, `POST /webhooks/google/pubsub`                       |
+| Google (panel login)         | `POST /api/stores/google/oauth/{start,complete}`, `/api/stores/:id/google{,/picker,/inspect,/source,/tabs,/sync}` |
+| Integration screens          | `/api/v1/integrations` — connections, events, logs                                                                |
+| WhatsApp / SMS messages      | `/api/v1/integrations/messaging/…`, `/api/v1/integrations/messages…`                                              |
 
 Security:
 
@@ -94,12 +96,20 @@ Security:
   checked address (no requests into your own network), without following redirects.
 - LeadSquared keys are only sent to LeadSquared's own regional API hosts. Its webhooks
   carry a per-account secret header; only the lead fields that are used are stored.
+- Google uses Sign in with Google with PKCE and the `drive.file` scope, so only the files
+  the user picks in Google Picker are reachable. Calls go only to Google's own hosts. Drive
+  notifications carry a per-connection secret token; Pub/Sub pushes are checked against
+  Google's signing keys, audience and service account. Each row or response is sent once,
+  and rows already in the sheet when it is connected are never sent. A connected tab or
+  form belongs to one account; another account only sees that it is taken.
 - Credentials, the Celitix API key and webhook payloads are stored AES-256-GCM encrypted.
 - Rate limits per address and per account; JSON bodies capped at 100 KB, webhooks at 2 MB.
 
 Data integrity: every table has `user_srno`. Child rows reference their parent by
 `(id, user_srno)`, so the database refuses a row whose account differs from its store's.
-A redelivered webhook is stored once (`UNIQUE(store_id, webhook_id)`), a message runs once
+A redelivered webhook is stored once (`UNIQUE(store_id, webhook_id)`), a Google row is
+queued together with its "seen" mark in one transaction (`PRIMARY KEY(store_id, row_id)`),
+a message runs once
 per event (`UNIQUE(event_id, rule_id)`), and the same message twice for one event is refused.
 
 Run the migration once against your database:

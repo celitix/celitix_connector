@@ -10,6 +10,7 @@ import { userOf } from "../../middleware/panelAuth";
 import { EVENTS } from "../integrations/catalog";
 import { maskPayload } from "../integrations/payload";
 import { OPERATORS } from "../messaging/conditions";
+import * as google from "../google/service";
 import * as lsq from "../leadsquared/service";
 import * as woo from "../woocommerce/service";
 import * as stores from "./store.service";
@@ -36,7 +37,7 @@ storeRouter.get("/config", (_req, res) => {
       oauthEnabled: features.shopifyOauthEnabled,
       zohoOauthEnabled: false,
       salesforceOauthEnabled: false,
-      googleOauthEnabled: false,
+      googleOauthEnabled: features.googleOauthEnabled,
       slackOauthEnabled: false,
       slackEventsEnabled: false,
       wooAuthorizeEnabled: features.webhooksEnabled,
@@ -58,6 +59,71 @@ storeRouter.get("/stores", async (req, res) => {
     data: rows
       .filter((s) => s.platform === "shopify")
       .map(stores.toPublicStore),
+  });
+});
+
+// ---- Google Sheets and Google Forms ----
+storeRouter.post("/stores/google/oauth/start", async (req, res) => {
+  res.json({
+    success: true,
+    data: await google.startOauth(userOf(req), bodyOf(req)),
+  });
+});
+
+storeRouter.post("/stores/google/oauth/complete", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(
+      await google.completeOauth(userOf(req), bodyOf(req).pendingId),
+    ),
+  });
+});
+
+storeRouter.get("/stores/:id/google", async (req, res) => {
+  res.json({
+    success: true,
+    data: await google.details(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.get("/stores/:id/google/picker", async (req, res) => {
+  res.json({
+    success: true,
+    data: await google.picker(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.post("/stores/:id/google/inspect", async (req, res) => {
+  res.json({
+    success: true,
+    data: await google.inspect(userOf(req), req.params.id, bodyOf(req)),
+  });
+});
+
+storeRouter.put("/stores/:id/google/source", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(
+      await google.setSource(userOf(req), req.params.id, bodyOf(req)),
+    ),
+  });
+});
+
+storeRouter.post("/stores/:id/google/tabs", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(
+      await google.addTab(userOf(req), req.params.id, bodyOf(req)),
+    ),
+  });
+});
+
+storeRouter.post("/stores/:id/google/sync", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(
+      await google.syncNow(userOf(req), req.params.id),
+    ),
   });
 });
 

@@ -15,7 +15,7 @@ datasource db {
 model Store {
   id               Int       @id @default(autoincrement())
   userSrno         String    @map("user_srno") @db.VarChar(32)
-  /// shopify | woocommerce
+  /// shopify | woocommerce | leadsquared | googlesheets | googleforms
   platform         String    @default("shopify") @db.VarChar(32)
   /// One store belongs to one panel account at a time. Shopify: the myshopify domain;
   /// WooCommerce: the site address without https:// (e.g. example.com/shop).
@@ -50,10 +50,34 @@ model Store {
 
   events       Event[]
   messageRules MessageRule[]
+  googleRows   GoogleRow[]
 
   @@unique([id, userSrno])
   @@index([userSrno, connectedAt])
   @@map("stores")
+}
+
+/// A Google Sheets row or Google Forms response already seen, so none is sent twice
+/// (also after old events are purged).
+model GoogleRow {
+  userSrno    String   @map("user_srno") @db.VarChar(32)
+  storeId     Int      @map("store_id")
+  /// The sheet's lead ID, or the form's response ID.
+  rowId       String   @map("row_id") @db.VarChar(200)
+  /// baseline (there before the source was saved) | skipped | sent | deleted
+  state       String   @db.VarChar(16)
+  /// Keyed hash of the row's values, to find changes without decrypting.
+  hash        String?  @db.VarChar(64)
+  /// The row's last values (encrypted JSON), for update and delete events.
+  snapshotEnc String?  @map("snapshot_enc") @db.MediumText
+  version     Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  store Store @relation(fields: [storeId, userSrno], references: [id, userSrno], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([storeId, rowId])
+  @@index([userSrno])
+  @@map("google_rows")
 }
 
 /// A started OAuth flow. Only the account that started it can complete it.

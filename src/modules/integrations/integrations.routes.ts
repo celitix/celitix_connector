@@ -18,6 +18,7 @@ import {
   eventOf,
   eventsForDelivery,
   platformOf,
+  storeEvents,
   topicLabel,
 } from "./platforms";
 
@@ -89,7 +90,7 @@ const eventsOf = (store: Store) => {
   return {
     connection_id: store.id,
     webhooks_available: features.webhooksEnabled,
-    events: platformOf(store.platform).events.map((definition) => {
+    events: storeEvents(store).map((definition) => {
       const { event, label, group, topic, topics, fields } = definition;
       const failure = status?.failed.find((f) => topics.includes(f.topic));
       let state = "not_selected";

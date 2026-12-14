@@ -72,6 +72,35 @@ const envSchema = z
       .regex(/^\d{4}-\d{2}$/)
       .default("2026-10"),
 
+    /** "Sign in with Google" for Sheets and Forms (scope drive.file + Google Picker). */
+    GOOGLE_CLIENT_ID: z.string().trim().default(""),
+    GOOGLE_CLIENT_SECRET: z.string().trim().default(""),
+    /** Defaults to <PUBLIC_URL>/oauth/google/callback. */
+    GOOGLE_REDIRECT_URI: z
+      .string()
+      .default("")
+      .transform(trimSlash)
+      .refine((v) => v === "" || URL.canParse(v), "must be a URL"),
+    /** Google Picker in the panel: a browser API key and the Cloud project number. */
+    GOOGLE_PICKER_API_KEY: z.string().trim().default(""),
+    GOOGLE_PROJECT_NUMBER: z
+      .string()
+      .trim()
+      .regex(/^\d*$/, "must be the numeric project number")
+      .default(""),
+    /** Backup checks, for a missed push notification. */
+    GOOGLE_SHEETS_POLL_SECONDS: z.coerce.number().int().min(60).default(1800),
+    GOOGLE_FORMS_RECONCILE_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .default(1800),
+    /** Google Forms push: a Pub/Sub topic and the push subscription's service account. */
+    GOOGLE_PUBSUB_TOPIC: z.string().trim().default(""),
+    GOOGLE_PUBSUB_SERVICE_ACCOUNT: z.string().trim().default(""),
+    /** Defaults to <PUBLIC_URL>/webhooks/google/pubsub. */
+    GOOGLE_PUBSUB_AUDIENCE: z.string().default("").transform(trimSlash),
+
     /** WhatsApp and SMS send API. Fixed by the operator, never by users. */
     CELITIX_API_BASE_URL: z
       .url()
@@ -116,6 +145,21 @@ export const features = {
   shopifyOauthEnabled: Boolean(
     env.SHOPIFY_API_KEY && env.SHOPIFY_API_SECRET && publicHttps,
   ),
+  googleOauthEnabled: Boolean(
+    env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && publicHttps,
+  ),
+  googleFormsPushEnabled: Boolean(
+    env.GOOGLE_PUBSUB_TOPIC && env.GOOGLE_PUBSUB_SERVICE_ACCOUNT && publicHttps,
+  ),
+};
+
+export const google = {
+  redirectUri:
+    env.GOOGLE_REDIRECT_URI || `${env.PUBLIC_URL}/oauth/google/callback`,
+  pubsubAudience:
+    env.GOOGLE_PUBSUB_AUDIENCE || `${env.PUBLIC_URL}/webhooks/google/pubsub`,
+  sheetsPollMs: env.GOOGLE_SHEETS_POLL_SECONDS * 1000,
+  formsPollMs: env.GOOGLE_FORMS_RECONCILE_SECONDS * 1000,
 };
 
 export const shopifyScopes = env.SHOPIFY_SCOPES.split(",")

@@ -9,7 +9,7 @@ import { prisma } from "../../lib/prisma";
 import { userOf } from "../../middleware/panelAuth";
 import { enabledEvents, type EventDefinition } from "../integrations/catalog";
 import { maskPhone } from "../integrations/payload";
-import { eventOf, platformOf } from "../integrations/platforms";
+import { eventOf, platformOf, storeEventOf } from "../integrations/platforms";
 import { requireStore } from "../shopify/store.service";
 import { CelitixError, celitix, fetchPanelApiKey } from "./celitix";
 import { matches, parseConditions, storedConditions } from "./conditions";
@@ -251,7 +251,8 @@ const parseRule = async (
   );
   if (store.status === "disconnected")
     throw new HttpError(409, "Reconnect the store first");
-  const definition = eventOf(store.platform, body.event);
+  // Google fields follow the connected file, so they are the store's own.
+  const definition = storeEventOf(store, body.event);
   if (!definition) throw new HttpError(400, "Choose a supported event");
   if (
     typeof body.channel !== "string" ||
@@ -364,7 +365,7 @@ messagingRouter.post("/messages/:id/test", async (req, res) => {
   const platform = platformOf(store.platform);
   const normalized = platform.normalize(
     row.event,
-    platform.demoPayload(row.event),
+    platform.demoPayload(row.event, store),
     store,
   );
   const { values, missing } = resolveVariables(
