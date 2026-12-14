@@ -1,4 +1,4 @@
-/** An error with an associated HTTP status code. */
+/** An error with an associated HTTP status code. Its message is shown to the caller. */
 export class HttpError extends Error {
   readonly status: number;
 

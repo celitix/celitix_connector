@@ -68,6 +68,37 @@ binding a port.
 | `GET`  | `/`       | `{ message: "Welcome" }`   |
 | `GET`  | `/health` | `{ status: "ok", uptime }` |
 
+## Connectors
+
+Ported from the earlier `zalo/server` one connector at a time. **Shopify** is done:
+
+| Area                     | Paths                                                                 |
+| ------------------------ | --------------------------------------------------------------------- |
+| Shopify (signed, public) | `GET /oauth/callback`, `POST /webhooks/shopify`                       |
+| Stores (panel login)     | `/api/me`, `/api/config`, `/api/stores…`, `/api/events…`, `/api/logs` |
+| Integration screens      | `/api/v1/integrations` — connections, events, logs                    |
+| WhatsApp / SMS messages  | `/api/v1/integrations/messaging/…`, `/api/v1/integrations/messages…`  |
+
+Security:
+
+- `/api` needs the panel's `Authorization: Bearer` token. The panel backend says which
+  account it is; that `userSrno` scopes every query. A `?userSrno=` that differs is a 403.
+- Shopify webhooks and the OAuth callback are checked by HMAC; OAuth codes are parked
+  and can only be completed by the account that started the flow.
+- Credentials, the Celitix API key and webhook payloads are stored AES-256-GCM encrypted.
+- Rate limits per address and per account; JSON bodies capped at 100 KB, webhooks at 2 MB.
+
+Data integrity: every table has `user_srno`. Child rows reference their parent by
+`(id, user_srno)`, so the database refuses a row whose account differs from its store's.
+A redelivered webhook is stored once (`UNIQUE(store_id, webhook_id)`), a message runs once
+per event (`UNIQUE(event_id, rule_id)`), and the same message twice for one event is refused.
+
+Run the migration once against your database:
+
+```bash
+npx prisma migrate deploy
+```
+
 ## Docker
 
 ```bash

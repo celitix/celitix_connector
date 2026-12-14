@@ -1,28 +1,94 @@
 import "dotenv/config";
 import { z } from "zod";
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(["development", "test", "production"])
-    .default("development"),
-  PORT: z.coerce.number().int().positive().default(3000),
-  LOG_LEVEL: z
-    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
-    .default("info"),
+const trimSlash = (value: string) => value.trim().replace(/\/+$/, "");
 
-  DATABASE_URL: z.string().min(1),
-  DATABASE_HOST: z.string().min(1),
-  DATABASE_PORT: z.coerce.number().int().positive().default(3306),
-  DATABASE_USER: z.string().min(1),
-  DATABASE_PASSWORD: z.string(),
-  DATABASE_NAME: z.string().min(1),
+/** 32 bytes, given as 64 hex characters or base64. */
+const parseKey = (raw: string): Buffer | null => {
+  const value = raw.trim();
+  const key = /^[0-9a-f]{64}$/i.test(value)
+    ? Buffer.from(value, "hex")
+    : Buffer.from(value, "base64");
+  return key.length === 32 ? key : null;
+};
 
-  /** Comma-separated list of allowed origins, or "*" for any. */
-  CORS_ORIGIN: z.string().default("*"),
+const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
+    PORT: z.coerce.number().int().positive().default(3000),
+    LOG_LEVEL: z
+      .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+      .default("info"),
 
-  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
-});
+    DATABASE_URL: z.string().min(1),
+    DATABASE_HOST: z.string().min(1),
+    DATABASE_PORT: z.coerce.number().int().positive().default(3306),
+    DATABASE_USER: z.string().min(1),
+    DATABASE_PASSWORD: z.string(),
+    DATABASE_NAME: z.string().min(1),
+
+    /** Comma-separated list of allowed origins, or "*" for any (not in production). */
+    CORS_ORIGIN: z.string().default("*"),
+    /** Proxies in front of the app (for the client IP used by rate limits). */
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+
+    /** Encrypts every stored credential and webhook payload. Never change it. */
+    ENCRYPTION_KEY: z.string().transform((value, ctx) => {
+      const key = parseKey(value);
+      if (!key) {
+        ctx.addIssue({
+          code: "custom",
+          message: "must be 32 bytes (64 hex characters or base64)",
+        });
+        return z.NEVER;
+      }
+      return key;
+    }),
+    /** The panel backend; it verifies login tokens and holds the API key. */
+    PANEL_API_BASE_URL: z.url().transform(trimSlash),
+    /** The panel web app; OAuth returns the browser here. Always allowed by CORS. */
+    PANEL_URL: z.url().default("http://localhost:5173").transform(trimSlash),
+    /** Public https:// URL of this server, for OAuth and webhooks. */
+    PUBLIC_URL: z
+      .string()
+      .default("")
+      .transform(trimSlash)
+      .refine((v) => v === "" || URL.canParse(v), "must be a URL"),
+
+    SHOPIFY_API_KEY: z.string().trim().default(""),
+    SHOPIFY_API_SECRET: z.string().trim().default(""),
+    SHOPIFY_SCOPES: z
+      .string()
+      .default(
+        "read_products,write_products,read_orders,write_orders,read_customers,write_customers",
+      ),
+    SHOPIFY_API_VERSION: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/)
+      .default("2026-10"),
+
+    /** WhatsApp and SMS send API. Fixed by the operator, never by users. */
+    CELITIX_API_BASE_URL: z
+      .url()
+      .default("https://api.celitix.com")
+      .transform(trimSlash),
+    /** Days to keep processed webhook payloads and activity logs. */
+    EVENT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+  })
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV === "production" && value.CORS_ORIGIN.trim() === "*") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CORS_ORIGIN"],
+        message: 'must list origins in production, not "*"',
+      });
+    }
+  });
 
 const parsed = envSchema.safeParse(process.env);
 
@@ -40,3 +106,18 @@ export const env = parsed.data;
 
 export const isProduction = env.NODE_ENV === "production";
 export const isTest = env.NODE_ENV === "test";
+
+const publicHttps = env.PUBLIC_URL.startsWith("https://");
+
+/** What this deployment can do, from its configuration. */
+export const features = {
+  /** Shopify only delivers webhooks to public HTTPS endpoints. */
+  webhooksEnabled: publicHttps,
+  shopifyOauthEnabled: Boolean(
+    env.SHOPIFY_API_KEY && env.SHOPIFY_API_SECRET && publicHttps,
+  ),
+};
+
+export const shopifyScopes = env.SHOPIFY_SCOPES.split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);

@@ -1,0 +1,216 @@
+// Panel endpoints for Shopify stores, events and activity logs (under /api).
+import { Router } from "express";
+import { decrypt } from "../../lib/crypto";
+import { env, features, shopifyScopes } from "../../lib/env";
+import { HttpError } from "../../lib/errors";
+import { bodyOf, paging, pathId, queryId, queryText } from "../../lib/http";
+import { ms } from "../../lib/json";
+import { prisma } from "../../lib/prisma";
+import { userOf } from "../../middleware/panelAuth";
+import { EVENTS } from "../integrations/catalog";
+import { maskPayload } from "../integrations/payload";
+import { OPERATORS } from "../messaging/conditions";
+import * as stores from "./store.service";
+
+const EVENT_STATUSES = [
+  "pending",
+  "processing",
+  "processed",
+  "failed",
+  "skipped",
+  "duplicate",
+];
+
+export const storeRouter = Router();
+
+storeRouter.get("/me", (req, res) => {
+  res.json({ success: true, data: { userSrno: userOf(req) } });
+});
+
+storeRouter.get("/config", (_req, res) => {
+  res.json({
+    success: true,
+    data: {
+      oauthEnabled: features.shopifyOauthEnabled,
+      zohoOauthEnabled: false,
+      salesforceOauthEnabled: false,
+      googleOauthEnabled: false,
+      slackOauthEnabled: false,
+      slackEventsEnabled: false,
+      wooAuthorizeEnabled: false,
+      webhooksEnabled: features.webhooksEnabled,
+      scopes: shopifyScopes,
+      apiVersion: env.SHOPIFY_API_VERSION,
+      topics: EVENTS.map(({ topic, label }) => ({ topic, label })),
+      actions: [],
+      operators: OPERATORS,
+    },
+  });
+});
+
+storeRouter.get("/stores", async (req, res) => {
+  const rows = await stores.listStores(userOf(req));
+  res.json({ success: true, data: rows.map(stores.toPublicStore) });
+});
+
+storeRouter.post("/stores/connect", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.connectWithCredentials(userOf(req), bodyOf(req)),
+  });
+});
+
+storeRouter.post("/stores/oauth/start", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.startOauth(userOf(req), bodyOf(req).shop),
+  });
+});
+
+storeRouter.post("/stores/oauth/complete", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.completeOauth(userOf(req), bodyOf(req).pendingId),
+  });
+});
+
+storeRouter.post("/stores/:id/verify", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.verify(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.post("/stores/:id/webhooks/sync", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.syncStoreWebhooks(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.delete("/stores/:id", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.disconnect(userOf(req), req.params.id),
+  });
+});
+
+// ---- events and logs ----
+storeRouter.get("/events", async (req, res) => {
+  const userSrno = userOf(req);
+  const { page, limit, offset } = paging(req, 20);
+  const status = queryText(req, "status");
+  const storeId = queryId(req, "storeId");
+  const where = {
+    userSrno,
+    ...(storeId ? { storeId } : {}),
+    ...(status && EVENT_STATUSES.includes(status) ? { status } : {}),
+  };
+  const [total, rows] = await prisma.$transaction([
+    prisma.event.count({ where }),
+    prisma.event.findMany({
+      where,
+      orderBy: { id: "desc" },
+      skip: offset,
+      take: limit,
+      include: { store: { select: { shopDomain: true } } },
+    }),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      total,
+      page,
+      limit,
+      items: rows.map((e) => ({
+        id: e.id,
+        store_id: e.storeId,
+        shop_domain: e.store.shopDomain,
+        topic: e.topic,
+        resource_id: e.resourceId,
+        status: e.status,
+        attempts: e.attempts,
+        error: e.error,
+        received_at: ms(e.receivedAt),
+        processed_at: ms(e.processedAt),
+      })),
+    },
+  });
+});
+
+const requireEvent = async (id: unknown, userSrno: string) => {
+  const event = await prisma.event.findFirst({
+    where: { id: pathId(id, "Event"), userSrno },
+    include: { store: { select: { shopDomain: true } } },
+  });
+  if (!event) throw new HttpError(404, "Event not found");
+  return event;
+};
+
+storeRouter.get("/events/:id", async (req, res) => {
+  const event = await requireEvent(req.params.id, userOf(req));
+  res.json({
+    success: true,
+    data: {
+      id: event.id,
+      shopDomain: event.store.shopDomain,
+      topic: event.topic,
+      status: event.status,
+      attempts: event.attempts,
+      error: event.error,
+      receivedAt: ms(event.receivedAt),
+      payload: maskPayload(JSON.parse(decrypt(event.payloadEnc) ?? "{}")),
+      runs: [],
+    },
+  });
+});
+
+storeRouter.post("/events/:id/retry", async (req, res) => {
+  const userSrno = userOf(req);
+  const event = await requireEvent(req.params.id, userSrno);
+  const { count } = await prisma.event.updateMany({
+    where: { id: event.id, userSrno, status: "failed" },
+    data: {
+      status: "pending",
+      attempts: 0,
+      error: null,
+      nextAttemptAt: new Date(),
+    },
+  });
+  if (count !== 1)
+    throw new HttpError(409, "Only failed events can be retried");
+  res.json({ success: true, data: { queued: true } });
+});
+
+storeRouter.get("/logs", async (req, res) => {
+  const userSrno = userOf(req);
+  const { page, limit, offset } = paging(req, 20);
+  const storeId = queryId(req, "storeId");
+  const where = { userSrno, ...(storeId ? { storeId } : {}) };
+  const [total, rows] = await prisma.$transaction([
+    prisma.activityLog.count({ where }),
+    prisma.activityLog.findMany({
+      where,
+      orderBy: { id: "desc" },
+      skip: offset,
+      take: limit,
+    }),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      total,
+      page,
+      limit,
+      items: rows.map((l) => ({
+        id: l.id,
+        store_id: l.storeId,
+        shop_domain: l.shopDomain,
+        level: l.level,
+        type: l.type,
+        message: l.message,
+        created_at: ms(l.createdAt),
+      })),
+    },
+  });
+});

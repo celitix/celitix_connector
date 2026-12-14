@@ -13,6 +13,13 @@ export default defineConfig({
       DATABASE_USER: "test",
       DATABASE_PASSWORD: "test",
       DATABASE_NAME: "test",
+      ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+      PANEL_API_BASE_URL: "https://panel.test",
+      PANEL_URL: "http://localhost:5173",
+      PUBLIC_URL: "https://hooks.example.com",
+      SHOPIFY_API_KEY: "platform-api-key",
+      SHOPIFY_API_SECRET: "platform-app-secret-123",
+      CORS_ORIGIN: "http://localhost:5173",
     },
   },
 });

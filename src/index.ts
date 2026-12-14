@@ -1,11 +1,17 @@
 import { app } from "./app";
-import { env } from "./lib/env";
+import { env, features } from "./lib/env";
 import { logger } from "./lib/logger";
 import { prisma } from "./lib/prisma";
+import { startWorker, stopWorker } from "./modules/events/worker";
 
 const server = app.listen(env.PORT, () => {
-  logger.info(`Server is running on port ${env.PORT}`);
+  startWorker();
+  logger.info(
+    { oauth: features.shopifyOauthEnabled, webhooks: features.webhooksEnabled },
+    `Server is running on port ${env.PORT}`,
+  );
 });
+server.requestTimeout = 30_000;
 
 let shuttingDown = false;
 
@@ -15,10 +21,16 @@ async function shutdown(signal: string): Promise<void> {
 
   logger.info(`${signal} received, shutting down`);
 
-  // Stop accepting connections, then drain the DB pool.
+  // Stop accepting connections, finish the event in hand, then drain the DB pool.
   server.close((err) => {
     if (err) logger.error({ err }, "Error closing HTTP server");
   });
+
+  try {
+    await stopWorker();
+  } catch (err) {
+    logger.error({ err }, "Error stopping the worker");
+  }
 
   try {
     await prisma.$disconnect();

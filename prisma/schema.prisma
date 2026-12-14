@@ -6,3 +6,181 @@ generator client {
 datasource db {
   provider = "mysql"
 }
+
+// Every table carries user_srno: the panel account (account owner) the row belongs to.
+// Child rows point at their parent with (id, user_srno) together, so the database itself
+// refuses a child whose user_srno differs from its parent's.
+
+/// A connected account on a platform (a Shopify store today).
+model Store {
+  id               Int       @id @default(autoincrement())
+  userSrno         String    @map("user_srno") @db.VarChar(32)
+  platform         String    @default("shopify") @db.VarChar(32)
+  /// One store belongs to one panel account at a time.
+  shopDomain       String    @unique @map("shop_domain") @db.VarChar(255)
+  name             String?   @db.VarChar(255)
+  email            String?   @db.VarChar(255)
+  currency         String?   @db.VarChar(16)
+  timezone         String?   @db.VarChar(64)
+  /// oauth | access_token | client_credentials
+  authType         String    @map("auth_type") @db.VarChar(32)
+  clientId         String?   @map("client_id") @db.VarChar(255)
+  /// AES-256-GCM ciphertexts; plaintext credentials are never stored.
+  clientSecretEnc  String?   @map("client_secret_enc") @db.Text
+  accessTokenEnc   String?   @map("access_token_enc") @db.Text
+  refreshTokenEnc  String?   @map("refresh_token_enc") @db.Text
+  tokenExpiresAt   DateTime? @map("token_expires_at") @db.DateTime(3)
+  refreshExpiresAt DateTime? @map("refresh_expires_at") @db.DateTime(3)
+  scopes           String    @default("") @db.VarChar(2000)
+  /// active | reauth_required | disconnected | uninstalled
+  status           String    @default("active") @db.VarChar(32)
+  /// { registered: string[], failed: { topic, error }[], syncedAt: number }
+  webhookStatus    Json?     @map("webhook_status")
+  lastWebhookAt    DateTime? @map("last_webhook_at") @db.DateTime(3)
+  /// Event keys the user chose (string[]).
+  enabledEvents    Json      @map("enabled_events")
+  connectedAt      DateTime? @map("connected_at") @db.DateTime(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  events       Event[]
+  messageRules MessageRule[]
+
+  @@unique([id, userSrno])
+  @@index([userSrno, connectedAt])
+  @@map("stores")
+}
+
+/// A started OAuth flow. Only the account that started it can complete it.
+model OauthState {
+  stateHash  String   @id @map("state_hash") @db.VarChar(64)
+  userSrno   String   @map("user_srno") @db.VarChar(32)
+  platform   String   @default("shopify") @db.VarChar(32)
+  shopDomain String   @map("shop_domain") @db.VarChar(255)
+  pendingId  String?  @unique @map("pending_id") @db.VarChar(64)
+  codeEnc    String?  @map("code_enc") @db.Text
+  expiresAt  DateTime @map("expires_at") @db.DateTime(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@index([userSrno])
+  @@index([expiresAt])
+  @@map("oauth_states")
+}
+
+/// A received webhook, and the persistent queue the worker processes.
+model Event {
+  id            Int       @id @default(autoincrement())
+  userSrno      String    @map("user_srno") @db.VarChar(32)
+  storeId       Int       @map("store_id")
+  webhookId     String    @map("webhook_id") @db.VarChar(255)
+  topic         String    @db.VarChar(100)
+  resourceId    String?   @map("resource_id") @db.VarChar(64)
+  customerId    String?   @map("customer_id") @db.VarChar(64)
+  /// Encrypted JSON body.
+  payloadEnc    String    @map("payload_enc") @db.MediumText
+  reference     String?   @db.VarChar(100)
+  sourceName    String?   @map("source_name") @db.VarChar(255)
+  /// pending | processing | processed | failed | skipped | duplicate
+  status        String    @default("pending") @db.VarChar(16)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @map("next_attempt_at") @db.DateTime(3)
+  /// Set while a worker holds the event; stale locks are released.
+  lockedAt      DateTime? @map("locked_at") @db.DateTime(3)
+  error         String?   @db.VarChar(500)
+  receivedAt    DateTime  @default(now()) @map("received_at") @db.DateTime(3)
+  processedAt   DateTime? @map("processed_at") @db.DateTime(3)
+
+  store      Store       @relation(fields: [storeId, userSrno], references: [id, userSrno], onDelete: Cascade, onUpdate: Restrict)
+  executions Execution[]
+
+  /// A redelivered webhook is stored once.
+  @@unique([storeId, webhookId])
+  @@unique([id, userSrno])
+  @@index([status, nextAttemptAt])
+  @@index([userSrno, receivedAt])
+  @@index([storeId, customerId])
+  @@index([storeId, resourceId])
+  @@map("events")
+}
+
+/// What a message rule did for one event.
+model Execution {
+  id         Int      @id @default(autoincrement())
+  userSrno   String   @map("user_srno") @db.VarChar(32)
+  eventId    Int      @map("event_id")
+  /// The message rule. Not a foreign key: history stays when a rule is deleted.
+  ruleId     Int      @map("rule_id")
+  ruleName   String   @map("rule_name") @db.VarChar(255)
+  dedupeKey  String   @map("dedupe_key") @db.VarChar(128)
+  /// success | failed | unknown | skipped | duplicate
+  status     String   @db.VarChar(16)
+  detail     String?  @db.VarChar(500)
+  /// { to: masked numbers, done?: hashed numbers already sent }
+  parameters Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  event Event @relation(fields: [eventId, userSrno], references: [id, userSrno], onDelete: Cascade, onUpdate: Restrict)
+
+  /// A rule runs at most once per event.
+  @@unique([eventId, ruleId])
+  @@index([ruleId, dedupeKey, status])
+  @@index([userSrno])
+  @@map("executions")
+}
+
+/// The account's Celitix API key (encrypted), copied from the panel.
+model MessagingSettings {
+  userSrno   String   @id @map("user_srno") @db.VarChar(32)
+  apiKeyEnc  String   @map("api_key_enc") @db.Text
+  wabaNumber String?  @map("waba_number") @db.VarChar(20)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("messaging_settings")
+}
+
+/// A WhatsApp or SMS message sent when a store event happens.
+model MessageRule {
+  id          Int       @id @default(autoincrement())
+  userSrno    String    @map("user_srno") @db.VarChar(32)
+  storeId     Int       @map("store_id")
+  event       String    @db.VarChar(64)
+  /// whatsapp | sms
+  channel     String    @db.VarChar(16)
+  template    Json
+  variables   Json
+  conditions  Json
+  /// sha256 of template + conditions: the same message twice for one event is refused.
+  fingerprint String    @db.VarChar(64)
+  enabled     Boolean   @default(false)
+  testedAt    DateTime? @map("tested_at") @db.DateTime(3)
+  lastStatus  String?   @map("last_status") @db.VarChar(16)
+  lastEventAt DateTime? @map("last_event_at") @db.DateTime(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  store Store @relation(fields: [storeId, userSrno], references: [id, userSrno], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([storeId, event, channel, fingerprint])
+  @@index([storeId, event, enabled])
+  @@index([userSrno])
+  @@map("message_rules")
+}
+
+/// What happened to an account's connections, shown in the panel.
+model ActivityLog {
+  id         Int      @id @default(autoincrement())
+  userSrno   String   @map("user_srno") @db.VarChar(32)
+  /// Not a foreign key: the log outlives a removed store.
+  storeId    Int?     @map("store_id")
+  shopDomain String?  @map("shop_domain") @db.VarChar(255)
+  level      String   @db.VarChar(8)
+  type       String   @db.VarChar(32)
+  message    String   @db.VarChar(500)
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@index([userSrno, createdAt])
+  @@index([shopDomain])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
