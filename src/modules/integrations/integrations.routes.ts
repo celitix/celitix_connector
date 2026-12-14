@@ -1,7 +1,7 @@
 // Integration screens API (under /api/v1/integrations). Every query is scoped to the
 // signed-in account's userSrno.
 import { Router } from "express";
-import type { Prisma, Store } from "../../../generated/prisma/client";
+import { Prisma, type Store } from "../../../generated/prisma/client";
 import { decrypt } from "../../lib/crypto";
 import { features } from "../../lib/env";
 import { HttpError } from "../../lib/errors";
@@ -224,13 +224,17 @@ integrationsRouter.put("/connections/:id/events", async (req, res) => {
 });
 
 // ---- event logs ----
-type LogRow = Prisma.EventGetPayload<{
+// One row per message an event sent (or tried to), so every WhatsApp and SMS message
+// has its own status. An event that sent nothing is one row of its own. A row's id is
+// "<event id>-<execution id>" for a message, or "<event id>" for the event alone.
+type LogEvent = Prisma.EventGetPayload<{
   include: {
     store: {
       select: { name: true; shopDomain: true; status: true; platform: true };
     };
     executions: {
       select: {
+        id: true;
         ruleId: true;
         ruleName: true;
         status: true;
@@ -241,49 +245,7 @@ type LogRow = Prisma.EventGetPayload<{
     };
   };
 }>;
-
-const toLog = (row: LogRow) => {
-  const definition = eventsForTopic(row.topic)[0];
-  const x = row.executions;
-  const triggers = [...new Set(x.map((e) => e.ruleName))].join(",") || null;
-  const notes =
-    x
-      .filter((e) => e.status !== "success")
-      .map((e) => `${e.ruleName} — ${e.detail ?? ""}`)
-      .join("\n") || null;
-  const sent = x.filter((e) => e.status === "success").length;
-  const skipped = x.filter((e) => e.status === "skipped").length;
-  // Events saved before "skipped" was used are still "processed".
-  const quiet = row.status === "processed" && skipped > 0 && !sent;
-  const reason =
-    row.status === "failed"
-      ? row.error
-      : (notes ??
-        row.error ??
-        (row.status === "processed" && !triggers
-          ? "No active message is set up for this event."
-          : null));
-  return {
-    id: row.id,
-    event_id: `EV-${row.id}`,
-    event: definition?.event ?? null,
-    event_label: definition?.label ?? row.topic,
-    topic: row.topic,
-    source: row.store.platform,
-    connection_id: row.storeId,
-    store_name: row.sourceName ?? row.store.name ?? row.store.shopDomain,
-    domain: row.store.shopDomain,
-    reference: row.reference ?? row.resourceId,
-    status: quiet ? "skipped" : (LOG_STATUS_NAMES[row.status] ?? row.status),
-    reason,
-    error: row.error,
-    attempts: row.attempts,
-    retryable: row.status === "failed" && row.store.status === "active",
-    triggers,
-    received_at: ms(row.receivedAt),
-    processed_at: ms(row.processedAt),
-  };
-};
+type LogExecution = LogEvent["executions"][number];
 
 const LOG_INCLUDE = {
   store: {
@@ -291,6 +253,7 @@ const LOG_INCLUDE = {
   },
   executions: {
     select: {
+      id: true,
       ruleId: true,
       ruleName: true,
       status: true,
@@ -301,6 +264,77 @@ const LOG_INCLUDE = {
     orderBy: { id: "asc" },
   },
 } satisfies Prisma.EventInclude;
+
+/**
+ * Stored status of a row. A failed message whose event is queued for an automatic retry
+ * shows the event's state. Kept in step with ROW_STATUS_SQL below.
+ */
+const rowStatus = (event: { status: string }, x: { status: string } | null) => {
+  if (!x) return event.status;
+  if (x.status === "success") return "processed";
+  if (x.status === "skipped" || x.status === "duplicate") return x.status;
+  if (x.status === "failed" && ["pending", "processing"].includes(event.status))
+    return event.status;
+  // failed, or unknown delivery (never sent again)
+  return "failed";
+};
+
+const ROW_STATUS_SQL = Prisma.sql`CASE
+  WHEN x.id IS NULL THEN e.status
+  WHEN x.status = 'success' THEN 'processed'
+  WHEN x.status IN ('skipped', 'duplicate') THEN x.status
+  WHEN x.status = 'failed' AND e.status IN ('pending', 'processing') THEN e.status
+  ELSE 'failed'
+END`;
+
+const rowId = (eventId: number, executionId?: number | null) =>
+  executionId ? `${eventId}-${executionId}` : String(eventId);
+
+const toLog = (event: LogEvent, x: LogExecution | null) => {
+  const found = eventsForTopic(event.topic)[0];
+  const definition = {
+    event: found?.event ?? null,
+    label: found?.label ?? event.topic,
+  };
+  const status = rowStatus(event, x);
+  const reason = x
+    ? x.status === "success"
+      ? null
+      : x.detail
+    : (event.error ??
+      (event.status === "processed"
+        ? "No active message is set up for this event."
+        : null));
+  return {
+    id: rowId(event.id, x?.id),
+    event_id: `EV-${event.id}`,
+    event: definition.event,
+    event_label: definition.label,
+    topic: event.topic,
+    source: event.store.platform,
+    connection_id: event.storeId,
+    store_name: event.sourceName ?? event.store.name ?? event.store.shopDomain,
+    domain: event.store.shopDomain,
+    reference: event.reference ?? event.resourceId,
+    status: LOG_STATUS_NAMES[status] ?? status,
+    reason,
+    error: x ? (x.status === "success" ? null : x.detail) : event.error,
+    attempts: event.attempts,
+    // Retrying re-runs the event's failed messages only; sent ones are not sent again.
+    retryable:
+      event.status === "failed" &&
+      event.store.status === "active" &&
+      (!x || x.status === "failed"),
+    // The message of this row ("SMS: Healthone"), or null for an event without one.
+    triggers: x?.ruleName ?? null,
+    channel: x ? (x.ruleName.split(":")[0] ?? null) : null,
+    message_status: x?.status ?? null,
+    received_at: ms(event.receivedAt),
+    processed_at: ms(x?.createdAt ?? event.processedAt),
+  };
+};
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 integrationsRouter.get("/logs", async (req, res) => {
   const userSrno = userOf(req);
@@ -314,62 +348,103 @@ integrationsRouter.get("/logs", async (req, res) => {
   const storeId = queryId(req, "connection_id");
   const evId = /^EV-(\d{1,10})$/i.exec(search)?.[1];
 
-  const where: Prisma.EventWhereInput = {
-    userSrno,
-    ...(storeId ? { storeId } : {}),
-    ...(platform ? { store: { platform } } : {}),
-    ...(Object.hasOwn(LOG_STATUSES, status)
-      ? { status: LOG_STATUSES[status] }
-      : {}),
-    ...(eventKey ? { topic: eventByKey(eventKey)?.topic ?? "__none__" } : {}),
-    ...(from || to
-      ? {
-          receivedAt: {
-            ...(from ? { gte: new Date(from) } : {}),
-            ...(to ? { lt: new Date(to) } : {}),
-          },
-        }
-      : {}),
-    ...(search
-      ? {
-          OR: [
-            { reference: { contains: search } },
-            { resourceId: { contains: search } },
-            ...(evId ? [{ id: Number(evId) }] : []),
-          ],
-        }
-      : {}),
-  };
-  const [total, rows] = await prisma.$transaction([
-    prisma.event.count({ where }),
-    prisma.event.findMany({
-      where,
-      orderBy: { id: "desc" },
-      skip: offset,
-      take: limit,
-      include: LOG_INCLUDE,
-    }),
+  // Every value is a bound parameter; user_srno scopes the event, its store and its
+  // messages alike.
+  const where: Prisma.Sql[] = [Prisma.sql`e.user_srno = ${userSrno}`];
+  if (storeId) where.push(Prisma.sql`e.store_id = ${storeId}`);
+  if (platform) where.push(Prisma.sql`s.platform = ${platform}`);
+  if (eventKey)
+    where.push(
+      Prisma.sql`e.topic = ${eventByKey(eventKey)?.topic ?? "__none__"}`,
+    );
+  if (from) where.push(Prisma.sql`e.received_at >= ${new Date(from)}`);
+  if (to) where.push(Prisma.sql`e.received_at < ${new Date(to)}`);
+  if (search) {
+    const like = `%${escapeLike(search)}%`;
+    where.push(
+      evId
+        ? Prisma.sql`(e.reference LIKE ${like} OR e.resource_id LIKE ${like} OR e.id = ${Number(evId)})`
+        : Prisma.sql`(e.reference LIKE ${like} OR e.resource_id LIKE ${like})`,
+    );
+  }
+  const rows = Prisma.sql`
+    SELECT e.id AS event_id, x.id AS execution_id, ${ROW_STATUS_SQL} AS row_status
+    FROM events e
+    JOIN stores s ON s.id = e.store_id AND s.user_srno = e.user_srno
+    LEFT JOIN executions x ON x.event_id = e.id AND x.user_srno = e.user_srno
+    WHERE ${Prisma.join(where, " AND ")}`;
+  const byStatus = Object.hasOwn(LOG_STATUSES, status)
+    ? Prisma.sql`WHERE t.row_status = ${LOG_STATUSES[status]}`
+    : Prisma.empty;
+
+  const [counted, keys] = await Promise.all([
+    prisma.$queryRaw<{ total: bigint | number }[]>`
+      SELECT COUNT(*) AS total FROM (${rows}) t ${byStatus}`,
+    prisma.$queryRaw<
+      { event_id: bigint | number; execution_id: bigint | number | null }[]
+    >`
+      SELECT t.event_id, t.execution_id FROM (${rows}) t ${byStatus}
+      ORDER BY t.event_id DESC, t.execution_id ASC
+      LIMIT ${limit} OFFSET ${offset}`,
   ]);
-  res.json({ success: true, data: paged(rows.map(toLog), total, page, limit) });
+  const eventIds = [...new Set(keys.map((k) => Number(k.event_id)))];
+  const events = eventIds.length
+    ? await prisma.event.findMany({
+        where: { id: { in: eventIds }, userSrno },
+        include: LOG_INCLUDE,
+      })
+    : [];
+  const byId = new Map(events.map((e) => [e.id, e]));
+  const items = keys.flatMap((k) => {
+    const event = byId.get(Number(k.event_id));
+    if (!event) return [];
+    const x =
+      k.execution_id == null
+        ? null
+        : (event.executions.find((e) => e.id === Number(k.execution_id)) ??
+          null);
+    return [toLog(event, x)];
+  });
+  res.json({
+    success: true,
+    data: paged(items, Number(counted[0]?.total ?? 0), page, limit),
+  });
 });
 
-const requireEvent = async (userSrno: string, id: unknown) => {
+/** "12" (the event) or "12-40" (one of its messages). */
+const parseLogId = (id: unknown) => {
+  const match = /^(\d{1,10})(?:-(\d{1,10}))?$/.exec(
+    typeof id === "string" ? id : "",
+  );
+  if (!match) throw new HttpError(404, "Event not found");
+  return {
+    eventId: pathId(match[1], "Event"),
+    executionId: match[2] ? Number(match[2]) : null,
+  };
+};
+
+const requireLog = async (userSrno: string, id: unknown) => {
+  const { eventId, executionId } = parseLogId(id);
   const event = await prisma.event.findFirst({
-    where: { id: pathId(id, "Event"), userSrno },
+    where: { id: eventId, userSrno },
     include: LOG_INCLUDE,
   });
   if (!event) throw new HttpError(404, "Event not found");
-  return event;
+  const execution = executionId
+    ? (event.executions.find((x) => x.id === executionId) ?? null)
+    : null;
+  if (executionId && !execution) throw new HttpError(404, "Event not found");
+  return { event, execution };
 };
 
 integrationsRouter.get("/logs/:id", async (req, res) => {
-  const event = await requireEvent(userOf(req), req.params.id);
+  const { event, execution } = await requireLog(userOf(req), req.params.id);
   const payload = rec(JSON.parse(decrypt(event.payloadEnc) ?? "{}"));
   const definition = eventsForTopic(event.topic)[0];
   res.json({
     success: true,
     data: {
-      ...toLog(event),
+      ...toLog(event, execution),
       payload: maskPayload(payload),
       normalized: definition
         ? maskPayload(
@@ -379,7 +454,8 @@ integrationsRouter.get("/logs/:id", async (req, res) => {
             }),
           )
         : null,
-      executions: event.executions.map((x) => {
+      // A message row shows its own message; the event row shows them all.
+      executions: (execution ? [execution] : event.executions).map((x) => {
         // "done" is the sender's own retry bookkeeping.
         const { done: _done, ...parameters } = rec(x.parameters);
         return {
@@ -399,11 +475,12 @@ integrationsRouter.get("/logs/:id", async (req, res) => {
 
 integrationsRouter.post("/logs/:id/retry", async (req, res) => {
   const userSrno = userOf(req);
-  const event = await requireEvent(userSrno, req.params.id);
-  if (event.status !== "failed")
-    throw new HttpError(409, "Only failed events can be retried");
+  const { event, execution } = await requireLog(userSrno, req.params.id);
+  if (event.status !== "failed" || (execution && execution.status !== "failed"))
+    throw new HttpError(409, "Only failed messages can be retried");
   if (event.store.status !== "active")
     throw new HttpError(409, "Reconnect the store before retrying");
+  // The whole event is queued again: messages already sent are skipped by the worker.
   const { count } = await prisma.event.updateMany({
     where: { id: event.id, userSrno, status: "failed" },
     data: {
@@ -414,7 +491,7 @@ integrationsRouter.post("/logs/:id/retry", async (req, res) => {
     },
   });
   if (count !== 1)
-    throw new HttpError(409, "Only failed events can be retried");
+    throw new HttpError(409, "Only failed messages can be retried");
   drainSoon();
   res.json({ success: true, data: { queued: true, job_id: `EV-${event.id}` } });
 });
