@@ -1,27 +1,239 @@
-# node-prisma-starter-template
+# Celitix Connector
 
-Express 5 + Prisma 7 (MariaDB driver adapter) + TypeScript starter, with linting,
-tests, git hooks, and CI wired up.
+Connects stores, CRMs, forms and Slack to Celitix: their events (orders, leads, tickets,
+form responses...) send WhatsApp, SMS or Slack messages. Express 5, Prisma 7 on
+MySQL/MariaDB, TypeScript.
 
-## Requirements
+Contents: [Setup](#setup) · [Environment](#environment) ·
+[Database migrations](#database-migrations) · [Going live](#going-live) ·
+[Moving from zalo/server](#moving-from-zaloserver) · [Connectors](#connectors)
 
-- Node `>=20` (`.nvmrc` pins 24)
-- A MariaDB/MySQL instance, or Docker
+## Setup
 
-## Getting started
+### Requirements
+
+- Node 20 or newer (`.nvmrc` pins 24)
+- MySQL 8 or MariaDB 10.6+ (or Docker, see [Docker](#docker))
+- The panel backend running (`PANEL_API_BASE_URL`): it checks every panel login
+- For OAuth sign-ins and webhooks: a public `https://` address for this server. Locally,
+  use a tunnel (VS Code Dev Tunnels, ngrok, cloudflared)
+
+### Steps
+
+1. Install the packages (this also installs the git hooks):
+
+   ```bash
+   npm install
+   ```
+
+2. Create the database and a user for it (skip with Docker):
+
+   ```sql
+   CREATE DATABASE celitix_connector CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'celitix'@'%' IDENTIFIED BY 'a-strong-password';
+   GRANT ALL PRIVILEGES ON celitix_connector.* TO 'celitix'@'%';
+   ```
+
+   `prisma migrate dev` also needs `CREATE` rights on the server for its shadow database;
+   `prisma migrate deploy` (production) does not.
+
+3. Create `.env` from the example and fill it in (see [Environment](#environment)):
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Generate the encryption key once and keep it safe:
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+
+4. Generate the Prisma client (needed before `typecheck`, `lint`, `test` and `start`;
+   `generated/` is not committed):
+
+   ```bash
+   npx prisma generate
+   ```
+
+5. Create the tables (see [Database migrations](#database-migrations)):
+
+   ```bash
+   npx prisma migrate deploy
+   ```
+
+6. Start the server (reloads on edits):
+
+   ```bash
+   npm start
+   ```
+
+   Check it: `GET http://localhost:<PORT>/health` returns `{ "status": "ok" }`.
+
+7. Optional: run the checks.
+
+   ```bash
+   npm run typecheck && npm run lint && npm test
+   ```
+
+## Environment
+
+Every variable is checked at start by the Zod schema in
+[`src/lib/env.ts`](src/lib/env.ts); a missing or wrong value stops the server with the
+reason. [`.env.example`](.env.example) lists them all with comments. Never commit `.env`.
+
+### Required
+
+| Variable                                                                                | What it is                                                                                  |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                                          | `mysql://user:password@host:3306/db_name`, used by Prisma migrations                        |
+| `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_NAME` | The same database, used by the server at run time                                           |
+| `ENCRYPTION_KEY`                                                                        | 32 random bytes (base64 or 64 hex). Encrypts every stored credential and webhook payload    |
+| `PANEL_API_BASE_URL`                                                                    | The panel backend; verifies the `Authorization: Bearer` login token and says the `userSrno` |
+
+> **Never change or lose `ENCRYPTION_KEY`** once data exists: every stored token, key and
+> payload becomes unreadable, and every connection has to be connected again. Keep it in
+> your secrets manager, with a backup.
+
+### Server
+
+| Variable                                 | Default                   | What it is                                                         |
+| ---------------------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| `NODE_ENV`                               | `development`             | `production` on servers (JSON logs, no `*` CORS)                   |
+| `PORT`                                   | `3000`                    | Port to listen on                                                  |
+| `LOG_LEVEL`                              | `info`                    | `fatal` … `trace`, or `silent`                                     |
+| `PUBLIC_URL`                             | empty                     | Public `https://` URL of this server. OAuth and webhooks need it   |
+| `PANEL_URL`                              | `http://localhost:5173`   | The panel web app; sign-ins return the browser here                |
+| `CORS_ORIGIN`                            | `*`                       | Comma-separated allowed origins (`PANEL_URL` is always allowed)    |
+| `TRUST_PROXY`                            | `0`                       | Proxies in front of the server (for the client IP rate limits use) |
+| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX` | `60000`, `100`            | Requests allowed per address per window                            |
+| `CELITIX_API_BASE_URL`                   | `https://api.celitix.com` | WhatsApp and SMS send API                                          |
+| `EVENT_RETENTION_DAYS`                   | `30`                      | Days to keep processed payloads and activity logs                  |
+
+### Connectors (each optional)
+
+A connector whose variables are empty still loads; only its sign-in or webhooks are off,
+and `/api/config` tells the panel so. Every redirect and webhook address below starts
+with your `PUBLIC_URL`.
+
+| Connector                | Variables                                                                                                                                                             | Set up on the platform                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Shopify                  | `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SHOPIFY_SCOPES`, `SHOPIFY_API_VERSION`                                                                                      | App URL redirect `/oauth/callback`; webhooks to `/webhooks/shopify`                                                                              |
+| WooCommerce, LeadSquared | none                                                                                                                                                                  | Users connect with their own keys                                                                                                                |
+| Google Sheets / Forms    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER` (optional: `GOOGLE_REDIRECT_URI`, `GOOGLE_*_SECONDS`, `GOOGLE_PUBSUB_*`) | Web OAuth client with redirect `/oauth/google/callback`; enable the Drive, Sheets, Forms and Picker APIs                                         |
+| Zoho CRM / Desk          | `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET` (optional: `ZOHO_CLIENT_SECRET_IN/COM/EU/AU/JP`)                                                                               | Server-based client at api-console.zoho.com, redirect `/oauth/zoho/callback`. Without it users connect with a Self Client                        |
+| Freshdesk / Freshsales   | none                                                                                                                                                                  | Users connect with their own API key                                                                                                             |
+| Slack                    | `SLACK_APP_ID`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` (optional: `SLACK_REDIRECT_URI`)                                                     | Redirect `/oauth/slack/callback`; bot scopes `chat:write channels:read channels:history users:read im:write`; events to `/webhooks/slack/events` |
+| Salesforce               | `SF_CLIENT_ID`, `SF_CLIENT_SECRET` (optional: `SF_REDIRECT_URI`, `SF_API_VERSION`, `SF_POLL_SECONDS`)                                                                 | External Client App, callback `/oauth/salesforce/callback`, scopes `api refresh_token`, PKCE required                                            |
+
+Tests never read your `.env` values for these: [`vitest.config.ts`](vitest.config.ts)
+pins them.
+
+## Database migrations
+
+The schema is [`prisma/schema.prisma`](prisma/schema.prisma); each change is a SQL file
+under [`prisma/migrations`](prisma/migrations), applied in order. Every table has
+`user_srno`.
+
+| Migration                              | Adds                                                         |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `20261214000000_shopify_connector`     | All base tables: stores, events, rules, logs, sign-in states |
+| `20261214120000_woocommerce_connector` | The per-store webhook secret                                 |
+| `20261214150000_google_connector`      | Google rows (each sheet row or form response sent once)      |
+
+The later connectors (Zoho, Freshworks, Slack, Salesforce) need no schema change.
+
+### Apply them (every environment)
 
 ```bash
-npm install
-cp .env.example .env   # then fill in real credentials
-npx prisma generate
-npm start
+npx prisma migrate deploy   # applies only what is missing, never drops data
+npx prisma migrate status   # shows what is applied
 ```
 
-`npm start` runs `tsx --watch`, so edits reload automatically.
+Run it before starting a new version of the server. It uses `DATABASE_URL`.
 
-> `npx prisma generate` is required before the first `typecheck`, `lint`, or
-> `test` run — `src/lib/prisma.ts` imports the generated client from
-> `generated/`, which is gitignored.
+### Change the schema (development only)
+
+1. Edit `prisma/schema.prisma`. A new table needs `userSrno` (`user_srno`), and a child
+   table references its parent by `(id, user_srno)`.
+2. Create the migration and apply it locally:
+
+   ```bash
+   npx prisma migrate dev --name short_description
+   ```
+
+3. Read the generated SQL, then commit it with the schema change.
+
+Never edit a migration that has been applied anywhere; add a new one.
+
+### When a migration fails
+
+- **P3018 / P3009 (a migration failed part-way):** look at the error, fix the database by
+  hand (for example drop a half-created table) or fix the cause, then mark it and rerun:
+
+  ```bash
+  npx prisma migrate resolve --rolled-back <migration_name>
+  npx prisma migrate deploy
+  ```
+
+  If the change is in fact already in the database, use `--applied <migration_name>`.
+
+- **Tables already exist but have no migration history** (a database created another
+  way): back it up, then mark the base migration as applied with
+  `npx prisma migrate resolve --applied 20261214000000_shopify_connector` and deploy.
+- **Never run `prisma migrate reset` or `prisma db push` on a database with real data.**
+  Both can drop data.
+
+### Backups
+
+Back up before every migration in production, for example
+`mysqldump --single-transaction celitix_connector > backup.sql`. A backup is only useful
+with the same `ENCRYPTION_KEY`.
+
+## Going live
+
+1. Set `NODE_ENV=production`, a real `PUBLIC_URL` (https) and `CORS_ORIGIN` (the panel's
+   address), and `TRUST_PROXY` to the number of proxies in front.
+2. Apply the migrations: `npx prisma migrate deploy`.
+3. Build and run:
+
+   ```bash
+   npm run build
+   npm run serve
+   ```
+
+   Or with Docker (see [Docker](#docker)). The image does not run migrations; run
+   `npx prisma migrate deploy` against the database first.
+
+4. On each platform, register the redirect and webhook addresses from
+   [Connectors](#connectors-each-optional) with the production `PUBLIC_URL`.
+5. Check `GET /health`, then connect one store and send a test message from the panel.
+
+Run one server process per database for now: the background tasks (event worker,
+Google checks, Zoho renewal, Salesforce polling) run inside the process.
+
+## Moving from zalo/server
+
+The old `zalo/server` kept its data in SQLite with its own encryption key and tenant ids.
+That data is **not copied automatically**, on purpose:
+
+- Its tokens and keys were encrypted with the old key; most OAuth tokens are also tied to
+  the old redirect addresses, and connecting again gives fresh, scoped access.
+- Every row here must belong to a panel account (`user_srno`), which the old tenant ids
+  do not reliably map to.
+
+To move over:
+
+1. Set up this server and its database as above, alongside the old one.
+2. Point each platform's redirect and webhook addresses at this server's `PUBLIC_URL`.
+3. Each account connects its stores again from the panel, chooses its events and sets up
+   its messages. Old Shopify, WooCommerce and Zoho webhooks are replaced when the store
+   is connected here (Shopify and WooCommerce webhooks are re-registered; old ones can be
+   removed in the platform).
+4. When every account has moved, stop the old server and archive its SQLite file
+   securely (it holds encrypted credentials).
+
+Old event history and logs stay in the archived file; they are not needed here.
 
 ## Scripts
 
@@ -35,14 +247,6 @@ npm start
 | `npm run format`     | Prettier over the repo                         |
 | `npm test`           | Vitest once                                    |
 | `npm run test:watch` | Vitest in watch mode                           |
-
-## Environment
-
-Every variable is validated at boot by a Zod schema in
-[`src/lib/env.ts`](src/lib/env.ts). A missing or malformed value exits with a
-listed reason instead of failing later with an opaque driver error. Import `env`
-from that module rather than reading `process.env` directly — it is typed, and
-numeric values are already coerced.
 
 ## Layout
 
@@ -145,11 +349,7 @@ queued together with its "seen" mark in one transaction (`PRIMARY KEY(store_id, 
 a message runs once
 per event (`UNIQUE(event_id, rule_id)`), and the same message twice for one event is refused.
 
-Run the migration once against your database:
-
-```bash
-npx prisma migrate deploy
-```
+See [Database migrations](#database-migrations).
 
 ## Docker
 
