@@ -9,6 +9,7 @@ import { logger } from "./lib/logger";
 import { HttpError, NotFoundError } from "./lib/errors";
 import { rec } from "./lib/json";
 import { requirePanelUser, userOf } from "./middleware/panelAuth";
+import { freshworksWebhookRouter } from "./modules/freshworks/public.routes";
 import { integrationsRouter } from "./modules/integrations/integrations.routes";
 import {
   googleOauthRouter,
@@ -21,9 +22,17 @@ import { ShopifyAuthError } from "./modules/shopify/oauth";
 import { shopifyPublicRouter } from "./modules/shopify/public.routes";
 import { storeRouter } from "./modules/shopify/store.routes";
 import {
+  slackOauthRouter,
+  slackWebhookRouter,
+} from "./modules/slack/public.routes";
+import {
   wooOauthRouter,
   wooWebhookRouter,
 } from "./modules/woocommerce/public.routes";
+import {
+  zohoOauthRouter,
+  zohoWebhookRouter,
+} from "./modules/zoho/public.routes";
 
 export const app = express();
 
@@ -74,6 +83,9 @@ app.use(shopifyPublicRouter);
 app.use(wooWebhookRouter);
 app.use(lsqWebhookRouter);
 app.use(googleWebhookRouter);
+app.use(zohoWebhookRouter);
+app.use(freshworksWebhookRouter);
+app.use(slackWebhookRouter);
 
 app.use(
   rateLimit({
@@ -90,6 +102,8 @@ app.use(
 // Reads its own raw body, so it comes before the JSON parser.
 app.use(wooOauthRouter);
 app.use(googleOauthRouter);
+app.use(zohoOauthRouter);
+app.use(slackOauthRouter);
 app.use(express.json({ limit: "100kb" }));
 
 // Everything under /api needs a panel login; the account comes only from the token.

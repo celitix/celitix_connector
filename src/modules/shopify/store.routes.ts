@@ -10,9 +10,13 @@ import { userOf } from "../../middleware/panelAuth";
 import { EVENTS } from "../integrations/catalog";
 import { maskPayload } from "../integrations/payload";
 import { OPERATORS } from "../messaging/conditions";
+import * as freshworks from "../freshworks/service";
+import * as slack from "../slack/service";
 import * as google from "../google/service";
 import * as lsq from "../leadsquared/service";
 import * as woo from "../woocommerce/service";
+import * as zohoCrm from "../zoho/crm.service";
+import * as zohoDesk from "../zoho/desk.service";
 import * as stores from "./store.service";
 
 const EVENT_STATUSES = [
@@ -35,11 +39,11 @@ storeRouter.get("/config", (_req, res) => {
     success: true,
     data: {
       oauthEnabled: features.shopifyOauthEnabled,
-      zohoOauthEnabled: false,
+      zohoOauthEnabled: features.zohoOauthEnabled,
       salesforceOauthEnabled: false,
       googleOauthEnabled: features.googleOauthEnabled,
-      slackOauthEnabled: false,
-      slackEventsEnabled: false,
+      slackOauthEnabled: features.slackOauthEnabled,
+      slackEventsEnabled: features.slackEventsEnabled,
       wooAuthorizeEnabled: features.webhooksEnabled,
       webhooksEnabled: features.webhooksEnabled,
       scopes: shopifyScopes,
@@ -124,6 +128,108 @@ storeRouter.post("/stores/:id/google/sync", async (req, res) => {
     data: stores.toPublicStore(
       await google.syncNow(userOf(req), req.params.id),
     ),
+  });
+});
+
+// ---- Zoho CRM and Zoho Desk ----
+const ZOHO = { zoho: zohoCrm, zohodesk: zohoDesk } as const;
+for (const [platform, service] of Object.entries(ZOHO)) {
+  storeRouter.post(`/stores/${platform}/connect`, async (req, res) => {
+    res.json({
+      success: true,
+      data: stores.toPublicStore(
+        await service.connect(userOf(req), bodyOf(req)),
+      ),
+    });
+  });
+
+  storeRouter.post(`/stores/${platform}/oauth/start`, async (req, res) => {
+    res.json({
+      success: true,
+      data: await service.startOauth(userOf(req), bodyOf(req)),
+    });
+  });
+
+  storeRouter.post(`/stores/${platform}/oauth/complete`, async (req, res) => {
+    res.json({
+      success: true,
+      data: stores.toPublicStore(
+        await service.completeOauth(userOf(req), bodyOf(req).pendingId),
+      ),
+    });
+  });
+}
+
+// ---- Slack ----
+storeRouter.post("/stores/slack/oauth/start", async (req, res) => {
+  res.json({ success: true, data: await slack.startOauth(userOf(req)) });
+});
+
+storeRouter.post("/stores/slack/oauth/complete", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(
+      await slack.completeOauth(userOf(req), bodyOf(req).pendingId),
+    ),
+  });
+});
+
+storeRouter.get("/stores/:id/slack", async (req, res) => {
+  res.json({
+    success: true,
+    data: await slack.details(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.get("/stores/:id/slack/channels", async (req, res) => {
+  res.json({
+    success: true,
+    data: await slack.channels(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.get("/stores/:id/slack/users", async (req, res) => {
+  res.json({
+    success: true,
+    data: await slack.users(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.put("/stores/:id/slack/watch", async (req, res) => {
+  res.json({
+    success: true,
+    data: await slack.setWatch(
+      userOf(req),
+      req.params.id,
+      bodyOf(req).channels,
+    ),
+  });
+});
+
+// ---- Freshdesk and Freshsales ----
+for (const platform of ["freshdesk", "freshsales"] as const) {
+  storeRouter.post(`/stores/${platform}/connect`, async (req, res) => {
+    res.json({
+      success: true,
+      data: stores.toPublicStore(
+        await freshworks.connect(platform, userOf(req), bodyOf(req)),
+      ),
+    });
+  });
+}
+
+// The webhook secret is shown here, so only to the account that owns the connection.
+storeRouter.get("/stores/:id/webhook-setup", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.webhookSetup(userOf(req), req.params.id),
+  });
+});
+
+storeRouter.post("/stores/:id/webhook-setup/auto", async (req, res) => {
+  res.json({
+    success: true,
+    data: await stores.webhookAutoSetup(userOf(req), req.params.id),
   });
 });
 

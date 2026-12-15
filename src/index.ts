@@ -4,11 +4,14 @@ import { logger } from "./lib/logger";
 import { prisma } from "./lib/prisma";
 import { startWorker, stopWorker } from "./modules/events/worker";
 import { startPolling, stopPolling } from "./modules/google/service";
+import { startRenewal, stopRenewal } from "./modules/zoho/crm.service";
 
 const server = app.listen(env.PORT, () => {
   startWorker();
   // Google Sheets and Forms are read on change notifications and by backup checks.
   startPolling();
+  // Zoho CRM notification channels expire within a week: checked at start and hourly.
+  startRenewal();
   logger.info(
     { oauth: features.shopifyOauthEnabled, webhooks: features.webhooksEnabled },
     `Server is running on port ${env.PORT}`,
@@ -33,6 +36,12 @@ async function shutdown(signal: string): Promise<void> {
     await stopPolling();
   } catch (err) {
     logger.error({ err }, "Error stopping Google polling");
+  }
+
+  try {
+    await stopRenewal();
+  } catch (err) {
+    logger.error({ err }, "Error stopping Zoho renewal");
   }
 
   try {

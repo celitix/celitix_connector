@@ -12,7 +12,7 @@ import { userOf } from "../../middleware/panelAuth";
 import { drainSoon } from "../events/worker";
 import * as stores from "../shopify/store.service";
 import { parseWebhookStatus } from "../shopify/webhookTopics";
-import { enabledEvents, PLATFORMS } from "./catalog";
+import { enabledEvents, familyOf, inPlatform, PLATFORMS } from "./catalog";
 import { maskPayload } from "./payload";
 import {
   eventOf,
@@ -125,8 +125,9 @@ integrationsRouter.get("/", async (req, res) => {
     data: {
       integrations: PLATFORMS.map((p) => ({
         ...p,
-        connected_count: connected.filter((c) => c.platform === p.platform)
-          .length,
+        connected_count: connected.filter((c) =>
+          inPlatform(p.platform, c.platform),
+        ).length,
       })),
       oauth_available: features.shopifyOauthEnabled,
       webhooks_available: features.webhooksEnabled,
@@ -163,7 +164,7 @@ integrationsRouter.get("/connections", async (req, res) => {
     .filter(
       (c) =>
         (!search || `${c.name} ${c.domain}`.toLowerCase().includes(search)) &&
-        (!platform || c.platform === platform) &&
+        (!platform || inPlatform(platform, c.platform)) &&
         (!status ||
           c.status === status ||
           (status === "connected" && c.status === "degraded")),
@@ -353,7 +354,8 @@ integrationsRouter.get("/logs", async (req, res) => {
   // messages alike.
   const where: Prisma.Sql[] = [Prisma.sql`e.user_srno = ${userSrno}`];
   if (storeId) where.push(Prisma.sql`e.store_id = ${storeId}`);
-  if (platform) where.push(Prisma.sql`s.platform = ${platform}`);
+  if (platform)
+    where.push(Prisma.sql`s.platform IN (${Prisma.join(familyOf(platform))})`);
   if (eventKey)
     where.push(
       Prisma.sql`e.topic = ${eventOf(platform, eventKey)?.topic ?? "__none__"}`,

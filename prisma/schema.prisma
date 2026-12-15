@@ -15,7 +15,7 @@ datasource db {
 model Store {
   id               Int       @id @default(autoincrement())
   userSrno         String    @map("user_srno") @db.VarChar(32)
-  /// shopify | woocommerce | leadsquared | googlesheets | googleforms
+  /// shopify | woocommerce | leadsquared | zoho | zohodesk | freshdesk | freshsales | slack | googlesheets | googleforms
   platform         String    @default("shopify") @db.VarChar(32)
   /// One store belongs to one panel account at a time. Shopify: the myshopify domain;
   /// WooCommerce: the site address without https:// (e.g. example.com/shop).
@@ -24,7 +24,7 @@ model Store {
   email            String?   @db.VarChar(255)
   currency         String?   @db.VarChar(16)
   timezone         String?   @db.VarChar(64)
-  /// oauth | access_token | client_credentials | api_keys
+  /// oauth | access_token | client_credentials | api_keys | self_client
   authType         String    @map("auth_type") @db.VarChar(32)
   clientId         String?   @map("client_id") @db.VarChar(255)
   /// AES-256-GCM ciphertexts; plaintext credentials are never stored.

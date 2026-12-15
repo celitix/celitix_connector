@@ -1,4 +1,4 @@
-// WhatsApp and SMS event messages and their settings (under /api/v1/integrations).
+// WhatsApp, SMS and Slack event messages and their settings (under /api/v1/integrations).
 import { Router } from "express";
 import type { MessageRule, Prisma } from "../../../generated/prisma/client";
 import { decrypt, encrypt, sha256 } from "../../lib/crypto";
@@ -11,6 +11,7 @@ import { enabledEvents, type EventDefinition } from "../integrations/catalog";
 import { maskPhone } from "../integrations/payload";
 import { eventOf, platformOf, storeEventOf } from "../integrations/platforms";
 import { requireStore } from "../shopify/store.service";
+import * as slack from "../slack/service";
 import { CelitixError, celitix, fetchPanelApiKey } from "./celitix";
 import { matches, parseConditions, storedConditions } from "./conditions";
 import { asBindings, asTemplate, CHANNELS } from "./messenger";
@@ -21,6 +22,7 @@ import {
   recipientsOf,
   renderMessage,
   resolveVariables,
+  slackVariables,
   smsVariables,
   type Template,
 } from "./templates";
@@ -172,6 +174,79 @@ const parseSmsTemplate = (raw: unknown): Template => {
   return { ...template, variables: smsVariables(template.message) };
 };
 
+/**
+ * Where a Slack alert goes is checked with Slack, not trusted from the browser.
+ * target: channel, user (direct message) or thread (reply to the Slack message itself).
+ */
+const parseSlackTemplate = async (
+  userSrno: string,
+  raw: unknown,
+  store: { id: number },
+  definition: EventDefinition,
+): Promise<Template> => {
+  const t = rec(raw);
+  const workspace = await slack.requireSlack(userSrno, t.workspace_id);
+  if (workspace.status !== "active")
+    throw new HttpError(409, "Reconnect this Slack workspace first");
+  const message = input(t.message, 3000);
+  if (!message) throw new HttpError(400, "Enter the Slack message");
+  const base = {
+    workspace_id: workspace.id,
+    workspace_name: workspace.name,
+    message,
+    variables: slackVariables(message),
+  };
+  const target = input(t.target, 10) || "channel";
+  if (target === "thread") {
+    if (store.id !== workspace.id || definition.event !== "message_posted") {
+      throw new HttpError(
+        400,
+        "Thread replies work only for New Channel Message in the same workspace",
+      );
+    }
+    return { ...base, target, name: "Thread reply" };
+  }
+  if (target === "user") {
+    const userId = input(t.user_id, 30);
+    const user = (await slack.users(userSrno, workspace.id)).find(
+      (u) => u.id === userId,
+    );
+    if (!user) throw new HttpError(400, "Choose a Slack user");
+    return {
+      ...base,
+      target,
+      user_id: user.id,
+      user_name: user.name,
+      name: `@${user.name}`,
+    };
+  }
+  if (target !== "channel")
+    throw new HttpError(400, "Choose where to post in Slack");
+  const channelId = input(t.channel_id, 30);
+  const channel = (await slack.channels(userSrno, workspace.id)).find(
+    (c) => c.id === channelId,
+  );
+  if (!channel) throw new HttpError(400, "Choose a Slack channel");
+  if (!channel.member)
+    throw new HttpError(
+      400,
+      `Invite the app to #${channel.name} in Slack first (/invite @app)`,
+    );
+  return {
+    ...base,
+    target,
+    channel_id: channel.id,
+    channel_name: channel.name,
+    name: `#${channel.name}`,
+  };
+};
+
+/** A Slack alert can be switched on only while its workspace (of this account) works. */
+const workspaceReady = async (userSrno: string, id: unknown) => {
+  const workspace = await slack.requireSlack(userSrno, id).catch(() => null);
+  return workspace?.status === "active";
+};
+
 /** Optional: messages can go to fixed numbers instead of the customer. */
 const parseFixedNumbers = (raw: unknown): string | null => {
   const r = rec(raw);
@@ -258,12 +333,13 @@ const parseRule = async (
     typeof body.channel !== "string" ||
     !Object.hasOwn(CHANNELS, body.channel)
   ) {
-    throw new HttpError(400, "Choose WhatsApp or SMS");
+    throw new HttpError(400, "Choose WhatsApp, SMS or Slack");
   }
   const channel = body.channel;
-  const fixedTo = parseFixedNumbers(body.recipient);
+  const toTeam = channel === "slack";
+  const fixedTo = toTeam ? null : parseFixedNumbers(body.recipient);
   const hasPhone = definition.fields.some((f) => f.path === "customer.phone");
-  if (!fixedTo && !hasPhone) {
+  if (!toTeam && !fixedTo && !hasPhone) {
     throw new HttpError(
       400,
       `"${definition.label}" has no customer mobile number. Send to a fixed number instead.`,
@@ -278,7 +354,9 @@ const parseRule = async (
   const template =
     channel === "sms"
       ? parseSmsTemplate(body.template)
-      : await findWhatsappTemplate(userSrno, body.template);
+      : toTeam
+        ? await parseSlackTemplate(userSrno, body.template, store, definition)
+        : await findWhatsappTemplate(userSrno, body.template);
   if (fixedTo) template.fixed_to = fixedTo;
   const conditions = parseConditions(body.conditions, definition.fields);
   const variables = parseBindings(template, body.variables, definition);
@@ -374,7 +452,11 @@ messagingRouter.post("/messages/:id/test", async (req, res) => {
     normalized,
   );
   const errors = missing.map((label) => `No value for ${label} in the sample`);
-  if (!(await hasSettings(userSrno)))
+  const toTeam = row.channel === "slack";
+  if (toTeam) {
+    if (!(await workspaceReady(userSrno, template.workspace_id)))
+      errors.push("Reconnect the Slack workspace first");
+  } else if (!(await hasSettings(userSrno)))
     errors.push("Generate an API key in the panel settings first");
   if (!errors.length) {
     await prisma.messageRule.updateMany({
@@ -388,9 +470,11 @@ messagingRouter.post("/messages/:id/test", async (req, res) => {
       valid: !errors.length,
       message_sent: false,
       conditions_met: matches(storedConditions(row.conditions), normalized),
-      to: recipientsOf(template, rec(normalized.customer).phone)
-        .map(maskPhone)
-        .join(", "),
+      to: toTeam
+        ? `${template.workspace_name ?? "Slack"} ${template.name}`
+        : recipientsOf(template, rec(normalized.customer).phone)
+            .map(maskPhone)
+            .join(", "),
       preview: renderMessage(row.channel, template, values),
       errors,
     },
@@ -413,7 +497,12 @@ messagingRouter.patch("/messages/:id", async (req, res) => {
         `Enable "${eventOf(store.platform, row.event)?.label ?? row.event}" for this store first`,
       );
     }
-    if (!(await hasSettings(userSrno))) {
+    if (row.channel === "slack") {
+      if (
+        !(await workspaceReady(userSrno, asTemplate(row.template).workspace_id))
+      )
+        throw new HttpError(409, "Reconnect the Slack workspace first");
+    } else if (!(await hasSettings(userSrno))) {
       throw new HttpError(
         409,
         "Generate an API key in the panel settings first",

@@ -27,7 +27,15 @@ export interface Template {
   sender_id?: string;
   template_id?: string;
   entity_id?: string;
-  // Both
+  // Slack: where the alert goes (checked with Slack when saved).
+  workspace_id?: number;
+  workspace_name?: string | null;
+  target?: "channel" | "user" | "thread";
+  channel_id?: string;
+  channel_name?: string;
+  user_id?: string;
+  user_name?: string;
+  // All
   variables: Variable[];
   /** Comma-separated numbers to send to instead of the customer. */
   fixed_to?: string;
@@ -100,6 +108,17 @@ export const describeWhatsappTemplate = (raw: unknown): Template => {
   };
 };
 
+/** Slack alerts use {{1}}, {{2}}... in their text, like a WhatsApp body. */
+export const slackVariables = (message: string): Variable[] =>
+  Array.from({ length: countPositional(message) }, (_, index) => ({
+    key: `body_${index + 1}`,
+    label: `{{${index + 1}}}`,
+  }));
+
+/** Values come from events, so Slack markup in them (e.g. <!channel>) is escaped. */
+export const slackEscape = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 export const smsVariables = (message: string): Variable[] =>
   [...message.matchAll(SMS_VARIABLE)].map((_, index) => ({
     key: `var_${index + 1}`,
@@ -148,7 +167,7 @@ export const whatsappComponents = (
   return components;
 };
 
-/** The message as the customer will read it. */
+/** The message as the customer (or, for Slack, the team) will read it. */
 export const renderMessage = (
   channel: string,
   template: Template,
@@ -159,6 +178,12 @@ export const renderMessage = (
     return (template.message ?? "").replace(SMS_VARIABLE, (match) => {
       index += 1;
       return values[`var_${index}`] ?? match;
+    });
+  }
+  if (channel === "slack") {
+    return (template.message ?? "").replace(POSITIONAL, (match, n: string) => {
+      const value = values[`body_${n}`];
+      return value === undefined ? match : slackEscape(value);
     });
   }
   const fill = (value: string | null | undefined, prefix: string) =>

@@ -1,4 +1,4 @@
-// Sends the WhatsApp and SMS messages configured for a received event.
+// Sends the WhatsApp, SMS and Slack messages configured for a received event.
 import type { Event, Store } from "../../../generated/prisma/client";
 import { decrypt, sha256 } from "../../lib/crypto";
 import { type Rec, rec, text } from "../../lib/json";
@@ -6,6 +6,7 @@ import { prisma } from "../../lib/prisma";
 import { addLog } from "../activity/activityLog";
 import { maskPhone } from "../integrations/payload";
 import { eventsForDelivery, platformOf } from "../integrations/platforms";
+import { send as sendSlack, type SlackTarget } from "../slack/service";
 import { CelitixError, celitix } from "./celitix";
 import {
   matches,
@@ -25,6 +26,26 @@ import {
 export const CHANNELS: Record<string, string> = {
   whatsapp: "WhatsApp",
   sms: "SMS",
+  slack: "Slack",
+};
+
+interface SendError {
+  message: string;
+  retryable: boolean;
+  uncertain: boolean;
+}
+
+/** Any sending error as message + whether to retry + whether it may have gone out. */
+const sendErrorOf = (error: unknown): SendError => {
+  if (error instanceof CelitixError) return error;
+  const e = rec(error);
+  if (typeof e.message === "string" && typeof e.retryable === "boolean")
+    return {
+      message: e.message,
+      retryable: e.retryable,
+      uncertain: e.uncertain === true,
+    };
+  return { message: "Sending failed", retryable: false, uncertain: true };
 };
 
 export interface Failure {
@@ -106,7 +127,11 @@ export const runMessages = async (event: Event, payload: Rec, store: Store) => {
         0,
         255,
       );
-    const numbers = recipientsOf(template, rec(normalized.customer).phone);
+    // Slack alerts go to the team (a channel, a person or the message's thread).
+    const toTeam = rule.channel === "slack";
+    const numbers = toTeam
+      ? []
+      : recipientsOf(template, rec(normalized.customer).phone);
     const many = numbers.length > 1;
     // With several numbers, a retry must not send again to the ones already done.
     const done = new Set<string>(
@@ -188,11 +213,11 @@ export const runMessages = async (event: Event, payload: Rec, store: Store) => {
       continue;
     }
     const apiKey = settings ? decrypt(settings.apiKeyEnc) : null;
-    if (!apiKey) {
+    if (!apiKey && !toTeam) {
       await fail("No API key for this account. Nothing was sent.");
       continue;
     }
-    if (!numbers.length) {
+    if (!numbers.length && !toTeam) {
       await fail("The customer has no valid mobile number. Nothing was sent.");
       continue;
     }
@@ -207,32 +232,37 @@ export const runMessages = async (event: Event, payload: Rec, store: Store) => {
     }
 
     const ids: string[] = [];
-    const errors: { to: string; error: CelitixError }[] = [];
-    for (const to of numbers) {
+    const errors: { to: string; error: SendError }[] = [];
+    for (const to of toTeam ? [""] : numbers) {
       if (many && done.has(refOf(to))) continue;
       try {
         ids.push(
-          rule.channel === "sms"
-            ? await celitix.sendSms({
-                apiKey,
-                to,
-                template,
-                text: renderMessage("sms", template, values),
-              })
-            : await celitix.sendWhatsapp({
-                apiKey,
-                wabaNumber: template.waba_number || settings?.wabaNumber || "",
-                to,
-                template,
-                components: whatsappComponents(template, values),
-              }),
+          toTeam
+            ? await sendSlack(
+                template as unknown as SlackTarget,
+                renderMessage("slack", template, values),
+                normalized,
+                store.userSrno,
+              )
+            : rule.channel === "sms"
+              ? await celitix.sendSms({
+                  apiKey: apiKey ?? "",
+                  to,
+                  template,
+                  text: renderMessage("sms", template, values),
+                })
+              : await celitix.sendWhatsapp({
+                  apiKey: apiKey ?? "",
+                  wabaNumber:
+                    template.waba_number || settings?.wabaNumber || "",
+                  to,
+                  template,
+                  components: whatsappComponents(template, values),
+                }),
         );
         if (many) done.add(refOf(to));
       } catch (error) {
-        const e =
-          error instanceof CelitixError
-            ? error
-            : new CelitixError("Sending failed", { uncertain: true });
+        const e = sendErrorOf(error);
         // Unknown delivery counts as done: better missed than sent twice.
         if (many && e.uncertain) done.add(refOf(to));
         errors.push({ to, error: e });
@@ -240,11 +270,14 @@ export const runMessages = async (event: Event, payload: Rec, store: Store) => {
     }
 
     if (!errors.length) {
+      const by = toTeam
+        ? `Posted to Slack ${template.name}`
+        : "Accepted by Celitix";
       const count = many ? ` for ${numbers.length} numbers` : "";
-      const accepted = ids.filter(Boolean).join(", ");
+      const accepted = toTeam ? "" : ids.filter(Boolean).join(", ");
       await record(
         "success",
-        `Accepted by Celitix${count}${accepted ? ` (${accepted})` : ""}`,
+        `${by}${count}${accepted ? ` (${accepted})` : ""}`,
       );
       await touch("success");
     } else if (!many && errors[0]) {

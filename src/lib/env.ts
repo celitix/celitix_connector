@@ -101,6 +101,34 @@ const envSchema = z
     /** Defaults to <PUBLIC_URL>/webhooks/google/pubsub. */
     GOOGLE_PUBSUB_AUDIENCE: z.string().default("").transform(trimSlash),
 
+    /**
+     * "Sign in with Zoho" for Zoho CRM and Zoho Desk: one server-based client for all
+     * users. With Multi-DC each data centre may have its own secret
+     * (ZOHO_CLIENT_SECRET_IN, _COM, _EU, _AU, _JP); ZOHO_CLIENT_SECRET is the fallback.
+     */
+    ZOHO_CLIENT_ID: z.string().trim().default(""),
+    ZOHO_CLIENT_SECRET: z.string().trim().default(""),
+    ZOHO_CLIENT_SECRET_IN: z.string().trim().default(""),
+    ZOHO_CLIENT_SECRET_COM: z.string().trim().default(""),
+    ZOHO_CLIENT_SECRET_EU: z.string().trim().default(""),
+    ZOHO_CLIENT_SECRET_AU: z.string().trim().default(""),
+    ZOHO_CLIENT_SECRET_JP: z.string().trim().default(""),
+
+    /**
+     * "Sign in with Slack": one Slack app for all users. Its events arrive signed at
+     * <PUBLIC_URL>/webhooks/slack/events (needs SLACK_SIGNING_SECRET).
+     */
+    SLACK_APP_ID: z.string().trim().default(""),
+    SLACK_CLIENT_ID: z.string().trim().default(""),
+    SLACK_CLIENT_SECRET: z.string().trim().default(""),
+    SLACK_SIGNING_SECRET: z.string().trim().default(""),
+    /** Defaults to <PUBLIC_URL>/oauth/slack/callback. */
+    SLACK_REDIRECT_URI: z
+      .string()
+      .default("")
+      .transform(trimSlash)
+      .refine((v) => v === "" || URL.canParse(v), "must be a URL"),
+
     /** WhatsApp and SMS send API. Fixed by the operator, never by users. */
     CELITIX_API_BASE_URL: z
       .url()
@@ -148,6 +176,13 @@ export const features = {
   googleOauthEnabled: Boolean(
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && publicHttps,
   ),
+  zohoOauthEnabled: Boolean(
+    env.ZOHO_CLIENT_ID && env.ZOHO_CLIENT_SECRET && publicHttps,
+  ),
+  slackOauthEnabled: Boolean(
+    env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET && publicHttps,
+  ),
+  slackEventsEnabled: Boolean(env.SLACK_SIGNING_SECRET && publicHttps),
   googleFormsPushEnabled: Boolean(
     env.GOOGLE_PUBSUB_TOPIC && env.GOOGLE_PUBSUB_SERVICE_ACCOUNT && publicHttps,
   ),
@@ -160,6 +195,11 @@ export const google = {
     env.GOOGLE_PUBSUB_AUDIENCE || `${env.PUBLIC_URL}/webhooks/google/pubsub`,
   sheetsPollMs: env.GOOGLE_SHEETS_POLL_SECONDS * 1000,
   formsPollMs: env.GOOGLE_FORMS_RECONCILE_SECONDS * 1000,
+};
+
+export const slack = {
+  redirectUri:
+    env.SLACK_REDIRECT_URI || `${env.PUBLIC_URL}/oauth/slack/callback`,
 };
 
 export const shopifyScopes = env.SHOPIFY_SCOPES.split(",")

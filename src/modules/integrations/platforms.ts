@@ -19,6 +19,30 @@ import {
   normalizeGoogle,
   SHEETS_EVENTS,
 } from "../google/events";
+import {
+  FRESHDESK_EVENTS,
+  FRESHDESK_TOPIC_LABELS,
+  freshdeskDemoPayload,
+  FRESHSALES_EVENTS,
+  freshsalesDemoPayload,
+  normalizeFreshdesk,
+  normalizeFreshsales,
+} from "../freshworks/events";
+import {
+  CRM_EVENTS,
+  crmDemoPayload,
+  DESK_EVENTS,
+  DESK_TOPIC_LABELS,
+  deskDemoPayload,
+  normalizeCrm,
+  normalizeDesk,
+} from "../zoho/events";
+import {
+  normalizeSlack,
+  SLACK_EVENTS,
+  slackDemoPayload,
+} from "../slack/events";
+import { familyOf } from "./catalog";
 import { EVENTS, type EventDefinition, type Field } from "./catalog";
 import { demoPayload, normalize } from "./payload";
 
@@ -64,6 +88,36 @@ const BY_NAME: Record<string, Platform> = {
     normalize: normalizeLead,
     demoPayload: lsqDemoPayload,
   },
+  zoho: {
+    events: CRM_EVENTS,
+    topicLabels: {},
+    normalize: normalizeCrm,
+    demoPayload: crmDemoPayload,
+  },
+  zohodesk: {
+    events: DESK_EVENTS,
+    topicLabels: DESK_TOPIC_LABELS,
+    normalize: normalizeDesk,
+    demoPayload: deskDemoPayload,
+  },
+  freshdesk: {
+    events: FRESHDESK_EVENTS,
+    topicLabels: FRESHDESK_TOPIC_LABELS,
+    normalize: normalizeFreshdesk,
+    demoPayload: freshdeskDemoPayload,
+  },
+  freshsales: {
+    events: FRESHSALES_EVENTS,
+    topicLabels: {},
+    normalize: normalizeFreshsales,
+    demoPayload: freshsalesDemoPayload,
+  },
+  slack: {
+    events: SLACK_EVENTS,
+    topicLabels: {},
+    normalize: normalizeSlack,
+    demoPayload: slackDemoPayload,
+  },
   googlesheets: {
     events: SHEETS_EVENTS,
     topicLabels: {},
@@ -89,8 +143,14 @@ export const platformOf = (platform: string | null | undefined): Platform =>
 export const eventOf = (
   platform: string | null | undefined,
   key: unknown,
-): EventDefinition | null =>
-  platformOf(platform).events.find((e) => e.event === key) ?? null;
+): EventDefinition | null => {
+  // A catalog family (Freshworks) stands for its products' events.
+  for (const member of familyOf(platform ?? "")) {
+    const found = platformOf(member).events.find((e) => e.event === key);
+    if (found) return found;
+  }
+  return null;
+};
 
 /** A store's events, with the fields of its own file where the platform has them. */
 export const storeEvents = (store: StoreLike): EventDefinition[] => {

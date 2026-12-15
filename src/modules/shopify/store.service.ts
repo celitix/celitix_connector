@@ -9,9 +9,13 @@ import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
 import { addLog } from "../activity/activityLog";
 import { enabledEvents, eventByKey } from "../integrations/catalog";
+import { freshworksConnector } from "../freshworks/service";
 import { formsConnector, sheetsConnector } from "../google/service";
 import * as lsq from "../leadsquared/service";
 import * as woo from "../woocommerce/service";
+import { slackConnector } from "../slack/service";
+import { crmConnector } from "../zoho/crm.service";
+import { deskConnector } from "../zoho/desk.service";
 
 /** Every platform but Shopify has its own service; Shopify is handled here. */
 const CONNECTORS = {
@@ -19,6 +23,11 @@ const CONNECTORS = {
   leadsquared: lsq,
   googlesheets: sheetsConnector,
   googleforms: formsConnector,
+  zoho: crmConnector,
+  zohodesk: deskConnector,
+  freshdesk: freshworksConnector,
+  freshsales: freshworksConnector,
+  slack: slackConnector,
 } as const;
 const connectorOf = (store: Store) =>
   Object.hasOwn(CONNECTORS, store.platform)
@@ -422,6 +431,34 @@ export const syncStoreWebhooks = async (userSrno: string, id: unknown) => {
   return toPublicStore(
     await (connectorOf(store)?.syncWebhooks(store) ?? sync(store)),
   );
+};
+
+/** Connectors whose webhooks the user adds by hand (Freshworks has no webhook API). */
+const MANUAL_SETUP: Record<string, typeof freshworksConnector> = {
+  freshdesk: freshworksConnector,
+  freshsales: freshworksConnector,
+};
+const manualOf = (store: Store) =>
+  Object.hasOwn(MANUAL_SETUP, store.platform)
+    ? (MANUAL_SETUP[store.platform] as typeof freshworksConnector)
+    : null;
+
+/** What the user pastes to add the webhook by hand. */
+export const webhookSetup = async (userSrno: string, id: unknown) => {
+  const store = await requireStore(id, userSrno);
+  const connector = manualOf(store);
+  if (!connector)
+    throw new HttpError(404, "This account has no manual webhook setup");
+  return connector.setup(store);
+};
+
+/** Lets Celitix add the webhook itself, where the platform allows it. */
+export const webhookAutoSetup = async (userSrno: string, id: unknown) => {
+  const store = await requireStore(id, userSrno);
+  const connector = manualOf(store);
+  if (!connector)
+    throw new HttpError(404, "This account has no automatic webhook setup");
+  return connector.setup(await connector.autoSetup(store));
 };
 
 /** Saves only the events Shopify confirmed; the rest are reported as failed. */

@@ -21,7 +21,7 @@ export interface EventDefinition {
   once: boolean;
 }
 
-/** Shopify, WooCommerce, LeadSquared and Google Sheets/Forms are ported so far; the rest stay listed as not yet available. */
+/** Shopify, WooCommerce, LeadSquared, Zoho CRM, Zoho Desk, Freshdesk, Freshsales, Slack and Google Sheets/Forms are ported so far; the rest stay listed as not yet available. */
 export const PLATFORMS = [
   [
     "shopify",
@@ -49,7 +49,7 @@ export const PLATFORMS = [
     "Zoho CRM",
     "CRM",
     "Send WhatsApp and SMS messages when your CRM records are added or updated.",
-    false,
+    true,
   ],
   [
     "salesforce",
@@ -63,14 +63,14 @@ export const PLATFORMS = [
     "Zoho Desk",
     "Helpdesk",
     "Send WhatsApp and SMS updates when a support ticket is created or closed.",
-    false,
+    true,
   ],
   [
     "freshworks",
     "Freshworks",
     "Helpdesk & CRM",
     "Send WhatsApp and SMS messages for Freshdesk tickets and Freshsales contacts.",
-    false,
+    true,
   ],
   [
     "googlesheets",
@@ -91,7 +91,7 @@ export const PLATFORMS = [
     "Slack",
     "Team chat",
     "Message people who post or join in Slack, and post event alerts to your Slack channels.",
-    false,
+    true,
   ],
 ].map(([platform, name, category, description, available]) => ({
   platform: platform as string,
@@ -100,6 +100,20 @@ export const PLATFORMS = [
   description: description as string,
   available: available as boolean,
 }));
+
+/** A catalog entry that stands for several connection platforms. */
+const PLATFORM_FAMILIES: Record<string, string[]> = {
+  freshworks: ["freshdesk", "freshsales"],
+};
+
+/** The connection platforms a catalog entry stands for. */
+export const familyOf = (platform: string): string[] =>
+  Object.hasOwn(PLATFORM_FAMILIES, platform)
+    ? (PLATFORM_FAMILIES[platform] as string[])
+    : [platform];
+
+export const inPlatform = (platform: string, connectionPlatform: string) =>
+  familyOf(platform).includes(connectionPlatform);
 
 export const field = (path: string, type: Field["type"]): Field => ({
   path,

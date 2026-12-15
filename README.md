@@ -71,7 +71,8 @@ binding a port.
 ## Connectors
 
 Ported from the earlier `zalo/server` one connector at a time. **Shopify**,
-**WooCommerce**, **LeadSquared**, **Google Sheets** and **Google Forms** are done:
+**WooCommerce**, **LeadSquared**, **Google Sheets**, **Google Forms**, **Zoho CRM**,
+**Zoho Desk**, **Freshdesk**, **Freshsales** and **Slack** are done:
 
 | Area                         | Paths                                                                                                             |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -82,6 +83,12 @@ Ported from the earlier `zalo/server` one connector at a time. **Shopify**,
 | LeadSquared                  | `HEAD`/`POST /webhooks/leadsquared/:id?topic=…` (secret header), `POST /api/stores/leadsquared/connect`           |
 | Google (public)              | `GET /oauth/google/callback`, `POST /webhooks/google/drive`, `POST /webhooks/google/pubsub`                       |
 | Google (panel login)         | `POST /api/stores/google/oauth/{start,complete}`, `/api/stores/:id/google{,/picker,/inspect,/source,/tabs,/sync}` |
+| Zoho (public)                | `GET /oauth/zoho/callback`, `POST /webhooks/zoho/:id`, `GET`/`POST /webhooks/zohodesk/:id?key=…`                  |
+| Zoho (panel login)           | `POST /api/stores/{zoho,zohodesk}/connect`, `POST /api/stores/{zoho,zohodesk}/oauth/{start,complete}`             |
+| Freshdesk / Freshsales       | `POST /webhooks/freshworks/:id?topic=…` (secret header), `POST /api/stores/{freshdesk,freshsales}/connect`        |
+| Slack (public)               | `GET /oauth/slack/callback`, `POST /webhooks/slack/events` (Slack-signed)                                         |
+| Slack (panel login)          | `POST /api/stores/slack/oauth/{start,complete}`, `/api/stores/:id/slack{,/channels,/users,/watch}`                |
+| Manual webhook setup         | `GET /api/stores/:id/webhook-setup`, `POST /api/stores/:id/webhook-setup/auto` (Freshdesk automation rules)       |
 | Integration screens          | `/api/v1/integrations` — connections, events, logs                                                                |
 | WhatsApp / SMS messages      | `/api/v1/integrations/messaging/…`, `/api/v1/integrations/messages…`                                              |
 
@@ -102,6 +109,27 @@ Security:
   Google's signing keys, audience and service account. Each row or response is sent once,
   and rows already in the sheet when it is connected are never sent. A connected tab or
   form belongs to one account; another account only sees that it is taken.
+- Zoho CRM and Zoho Desk connect with Sign in with Zoho (one server client, one redirect
+  address for both) or the user's own Self Client. Calls go only to Zoho's own hosts for
+  the chosen data centre. CRM notifications must echo the connection's channel token and
+  come from its own channel; each record is then read from Zoho and only the fields used
+  are stored. Desk deliveries carry the connection's secret key, and events of another
+  organization are dropped. CRM channels expire within a week and are renewed hourly.
+  Disconnecting removes the channels or webhook and revokes the Zoho grant.
+- Freshdesk and Freshsales keys are only sent to the account's own `<name>.freshdesk.com`
+  or `<name>.myfreshworks.com` / `.freshsales.io` host. Freshsales webhooks are added by
+  the user to a workflow from the setup screen, with the same per-account secret header.
+  Freshdesk keys are only sent to its own host. Freshdesk
+  has no webhook API, so the webhook is an automation rule (created by Celitix, or by
+  the user from the setup screen) carrying a per-account secret header. Only the ticket
+  fields that are used are stored; the setup screen, which shows the secret, is only for
+  the owning account. Disconnecting removes our rules and forgets the key and secret.
+- Slack connects with Sign in with Slack (one app, bot token, least scopes; the app id,
+  token type and scopes are checked). Event deliveries must carry a valid Slack signature
+  less than five minutes old; only ids and message text are stored, and names are read
+  when the event is processed. Slack alerts post only to a workspace of the message's own
+  account, to channels the app was invited to, and event values are escaped so they
+  cannot mention `@channel`. An uninstall or revoked token pauses the workspace's alerts.
 - Credentials, the Celitix API key and webhook payloads are stored AES-256-GCM encrypted.
 - Rate limits per address and per account; JSON bodies capped at 100 KB, webhooks at 2 MB.
 

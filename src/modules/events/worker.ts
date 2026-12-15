@@ -8,6 +8,7 @@ import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
 import { addLog } from "../activity/activityLog";
 import { runMessages } from "../messaging/messenger";
+import { prepare as prepareSlack } from "../slack/service";
 import { COMPLIANCE_TOPICS, UNINSTALL_TOPIC } from "../shopify/webhookTopics";
 import { Prisma } from "../../../generated/prisma/client";
 
@@ -102,7 +103,7 @@ const processEvent = async (event: Event) => {
     where: { id: event.storeId, userSrno: event.userSrno },
   });
   if (!store) return;
-  const payload = rec(JSON.parse(decrypt(event.payloadEnc) ?? "{}"));
+  let payload = rec(JSON.parse(decrypt(event.payloadEnc) ?? "{}"));
 
   if (
     event.topic === UNINSTALL_TOPIC ||
@@ -121,6 +122,9 @@ const processEvent = async (event: Event) => {
     await finish(event.id, "skipped", `Store is ${store.status}`);
     return;
   }
+
+  // Slack stores ids only; the names are looked up just before messaging.
+  if (store.platform === "slack") payload = await prepareSlack(store, payload);
 
   const { failures, total, duplicates, skipped } = await runMessages(
     event,
