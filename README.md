@@ -72,7 +72,7 @@ binding a port.
 
 Ported from the earlier `zalo/server` one connector at a time. **Shopify**,
 **WooCommerce**, **LeadSquared**, **Google Sheets**, **Google Forms**, **Zoho CRM**,
-**Zoho Desk**, **Freshdesk**, **Freshsales** and **Slack** are done:
+**Zoho Desk**, **Freshdesk**, **Freshsales**, **Slack** and **Salesforce** are done:
 
 | Area                         | Paths                                                                                                             |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -87,6 +87,7 @@ Ported from the earlier `zalo/server` one connector at a time. **Shopify**,
 | Zoho (panel login)           | `POST /api/stores/{zoho,zohodesk}/connect`, `POST /api/stores/{zoho,zohodesk}/oauth/{start,complete}`             |
 | Freshdesk / Freshsales       | `POST /webhooks/freshworks/:id?topic=…` (secret header), `POST /api/stores/{freshdesk,freshsales}/connect`        |
 | Slack (public)               | `GET /oauth/slack/callback`, `POST /webhooks/slack/events` (Slack-signed)                                         |
+| Salesforce                   | `GET /oauth/salesforce/callback`, `POST /api/stores/salesforce/oauth/{start,complete}` (records found by polling) |
 | Slack (panel login)          | `POST /api/stores/slack/oauth/{start,complete}`, `/api/stores/:id/slack{,/channels,/users,/watch}`                |
 | Manual webhook setup         | `GET /api/stores/:id/webhook-setup`, `POST /api/stores/:id/webhook-setup/auto` (Freshdesk automation rules)       |
 | Integration screens          | `/api/v1/integrations` — connections, events, logs                                                                |
@@ -124,6 +125,10 @@ Security:
   the user from the setup screen) carrying a per-account secret header. Only the ticket
   fields that are used are stored; the setup screen, which shows the secret, is only for
   the owning account. Disconnecting removes our rules and forgets the key and secret.
+- Salesforce connects with Sign in with Salesforce (authorization code with PKCE, at
+  login.salesforce.com or a validated My Domain). Tokens are sent only to Salesforce hosts;
+  records are polled every `SF_POLL_SECONDS`, starting from when an event is switched on,
+  so no history is ever messaged. A revoked grant marks the connection for reconnecting.
 - Slack connects with Sign in with Slack (one app, bot token, least scopes; the app id,
   token type and scopes are checked). Event deliveries must carry a valid Slack signature
   less than five minutes old; only ids and message text are stored, and names are read

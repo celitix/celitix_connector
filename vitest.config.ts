@@ -41,6 +41,11 @@ export default defineConfig({
       SLACK_CLIENT_SECRET: "slack-client-secret",
       SLACK_SIGNING_SECRET: "slack-signing-secret",
       SLACK_REDIRECT_URI: "",
+      SF_CLIENT_ID: "sf-client-id",
+      SF_CLIENT_SECRET: "sf-client-secret",
+      SF_REDIRECT_URI: "",
+      SF_API_VERSION: "v60.0",
+      SF_POLL_SECONDS: "60",
     },
   },
 });

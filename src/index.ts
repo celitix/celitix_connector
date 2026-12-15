@@ -5,6 +5,7 @@ import { prisma } from "./lib/prisma";
 import { startWorker, stopWorker } from "./modules/events/worker";
 import { startPolling, stopPolling } from "./modules/google/service";
 import { startRenewal, stopRenewal } from "./modules/zoho/crm.service";
+import * as salesforce from "./modules/salesforce/service";
 
 const server = app.listen(env.PORT, () => {
   startWorker();
@@ -12,6 +13,8 @@ const server = app.listen(env.PORT, () => {
   startPolling();
   // Zoho CRM notification channels expire within a week: checked at start and hourly.
   startRenewal();
+  // Salesforce records are found by polling; each connection keeps its own next look.
+  salesforce.startPolling();
   logger.info(
     { oauth: features.shopifyOauthEnabled, webhooks: features.webhooksEnabled },
     `Server is running on port ${env.PORT}`,
@@ -42,6 +45,12 @@ async function shutdown(signal: string): Promise<void> {
     await stopRenewal();
   } catch (err) {
     logger.error({ err }, "Error stopping Zoho renewal");
+  }
+
+  try {
+    await salesforce.stopPolling();
+  } catch (err) {
+    logger.error({ err }, "Error stopping Salesforce polling");
   }
 
   try {

@@ -129,6 +129,26 @@ const envSchema = z
       .transform(trimSlash)
       .refine((v) => v === "" || URL.canParse(v), "must be a URL"),
 
+    /**
+     * "Sign in with Salesforce": one External Client App (OAuth with PKCE) for all users.
+     * Records are found by polling every SF_POLL_SECONDS.
+     */
+    SF_CLIENT_ID: z.string().trim().default(""),
+    SF_CLIENT_SECRET: z.string().trim().default(""),
+    /** Defaults to <PUBLIC_URL>/oauth/salesforce/callback. */
+    SF_REDIRECT_URI: z
+      .string()
+      .default("")
+      .transform(trimSlash)
+      .refine((v) => v === "" || URL.canParse(v), "must be a URL"),
+    /** Pinned: the org must offer it; the newest is never assumed. */
+    SF_API_VERSION: z
+      .string()
+      .trim()
+      .regex(/^v\d{2,3}\.0$/, "must look like v60.0")
+      .default("v60.0"),
+    SF_POLL_SECONDS: z.coerce.number().int().min(30).max(3600).default(60),
+
     /** WhatsApp and SMS send API. Fixed by the operator, never by users. */
     CELITIX_API_BASE_URL: z
       .url()
@@ -182,6 +202,9 @@ export const features = {
   slackOauthEnabled: Boolean(
     env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET && publicHttps,
   ),
+  salesforceOauthEnabled: Boolean(
+    env.SF_CLIENT_ID && env.SF_CLIENT_SECRET && publicHttps,
+  ),
   slackEventsEnabled: Boolean(env.SLACK_SIGNING_SECRET && publicHttps),
   googleFormsPushEnabled: Boolean(
     env.GOOGLE_PUBSUB_TOPIC && env.GOOGLE_PUBSUB_SERVICE_ACCOUNT && publicHttps,
@@ -195,6 +218,13 @@ export const google = {
     env.GOOGLE_PUBSUB_AUDIENCE || `${env.PUBLIC_URL}/webhooks/google/pubsub`,
   sheetsPollMs: env.GOOGLE_SHEETS_POLL_SECONDS * 1000,
   formsPollMs: env.GOOGLE_FORMS_RECONCILE_SECONDS * 1000,
+};
+
+export const salesforce = {
+  redirectUri:
+    env.SF_REDIRECT_URI || `${env.PUBLIC_URL}/oauth/salesforce/callback`,
+  apiVersion: env.SF_API_VERSION,
+  pollSeconds: env.SF_POLL_SECONDS,
 };
 
 export const slack = {

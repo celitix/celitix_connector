@@ -11,6 +11,7 @@ import { EVENTS } from "../integrations/catalog";
 import { maskPayload } from "../integrations/payload";
 import { OPERATORS } from "../messaging/conditions";
 import * as freshworks from "../freshworks/service";
+import * as salesforce from "../salesforce/service";
 import * as slack from "../slack/service";
 import * as google from "../google/service";
 import * as lsq from "../leadsquared/service";
@@ -40,7 +41,7 @@ storeRouter.get("/config", (_req, res) => {
     data: {
       oauthEnabled: features.shopifyOauthEnabled,
       zohoOauthEnabled: features.zohoOauthEnabled,
-      salesforceOauthEnabled: false,
+      salesforceOauthEnabled: features.salesforceOauthEnabled,
       googleOauthEnabled: features.googleOauthEnabled,
       slackOauthEnabled: features.slackOauthEnabled,
       slackEventsEnabled: features.slackEventsEnabled,
@@ -159,6 +160,23 @@ for (const [platform, service] of Object.entries(ZOHO)) {
     });
   });
 }
+
+// ---- Salesforce ----
+storeRouter.post("/stores/salesforce/oauth/start", async (req, res) => {
+  res.json({
+    success: true,
+    data: await salesforce.startOauth(userOf(req), bodyOf(req)),
+  });
+});
+
+storeRouter.post("/stores/salesforce/oauth/complete", async (req, res) => {
+  res.json({
+    success: true,
+    data: stores.toPublicStore(
+      await salesforce.completeOauth(userOf(req), bodyOf(req).pendingId),
+    ),
+  });
+});
 
 // ---- Slack ----
 storeRouter.post("/stores/slack/oauth/start", async (req, res) => {

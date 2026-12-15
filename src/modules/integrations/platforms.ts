@@ -38,6 +38,12 @@ import {
   normalizeDesk,
 } from "../zoho/events";
 import {
+  normalizeSalesforce,
+  SALESFORCE_EVENTS,
+  SALESFORCE_TOPIC_LABELS,
+  salesforceDemoPayload,
+} from "../salesforce/events";
+import {
   normalizeSlack,
   SLACK_EVENTS,
   slackDemoPayload,
@@ -111,6 +117,12 @@ const BY_NAME: Record<string, Platform> = {
     topicLabels: {},
     normalize: normalizeFreshsales,
     demoPayload: freshsalesDemoPayload,
+  },
+  salesforce: {
+    events: SALESFORCE_EVENTS,
+    topicLabels: SALESFORCE_TOPIC_LABELS,
+    normalize: normalizeSalesforce,
+    demoPayload: salesforceDemoPayload,
   },
   slack: {
     events: SLACK_EVENTS,

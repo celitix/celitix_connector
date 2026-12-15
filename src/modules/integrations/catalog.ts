@@ -21,7 +21,7 @@ export interface EventDefinition {
   once: boolean;
 }
 
-/** Shopify, WooCommerce, LeadSquared, Zoho CRM, Zoho Desk, Freshdesk, Freshsales, Slack and Google Sheets/Forms are ported so far; the rest stay listed as not yet available. */
+/** Shopify, WooCommerce, LeadSquared, Zoho CRM, Zoho Desk, Freshdesk, Freshsales, Slack, Salesforce and Google Sheets/Forms are ported so far; the rest stay listed as not yet available. */
 export const PLATFORMS = [
   [
     "shopify",
@@ -56,7 +56,7 @@ export const PLATFORMS = [
     "Salesforce",
     "CRM",
     "Send WhatsApp and SMS messages when your Salesforce records are added or updated.",
-    false,
+    true,
   ],
   [
     "zohodesk",

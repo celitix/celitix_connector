@@ -21,6 +21,7 @@ import { ShopifyApiError } from "./modules/shopify/adminClient";
 import { ShopifyAuthError } from "./modules/shopify/oauth";
 import { shopifyPublicRouter } from "./modules/shopify/public.routes";
 import { storeRouter } from "./modules/shopify/store.routes";
+import { salesforceOauthRouter } from "./modules/salesforce/public.routes";
 import {
   slackOauthRouter,
   slackWebhookRouter,
@@ -104,6 +105,7 @@ app.use(wooOauthRouter);
 app.use(googleOauthRouter);
 app.use(zohoOauthRouter);
 app.use(slackOauthRouter);
+app.use(salesforceOauthRouter);
 app.use(express.json({ limit: "100kb" }));
 
 // Everything under /api needs a panel login; the account comes only from the token.

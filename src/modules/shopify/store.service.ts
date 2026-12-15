@@ -13,6 +13,7 @@ import { freshworksConnector } from "../freshworks/service";
 import { formsConnector, sheetsConnector } from "../google/service";
 import * as lsq from "../leadsquared/service";
 import * as woo from "../woocommerce/service";
+import { salesforceConnector } from "../salesforce/service";
 import { slackConnector } from "../slack/service";
 import { crmConnector } from "../zoho/crm.service";
 import { deskConnector } from "../zoho/desk.service";
@@ -28,6 +29,7 @@ const CONNECTORS = {
   freshdesk: freshworksConnector,
   freshsales: freshworksConnector,
   slack: slackConnector,
+  salesforce: salesforceConnector,
 } as const;
 const connectorOf = (store: Store) =>
   Object.hasOwn(CONNECTORS, store.platform)

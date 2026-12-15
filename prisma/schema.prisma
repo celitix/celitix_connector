@@ -15,7 +15,7 @@ datasource db {
 model Store {
   id               Int       @id @default(autoincrement())
   userSrno         String    @map("user_srno") @db.VarChar(32)
-  /// shopify | woocommerce | leadsquared | zoho | zohodesk | freshdesk | freshsales | slack | googlesheets | googleforms
+  /// shopify | woocommerce | leadsquared | zoho | zohodesk | freshdesk | freshsales | slack | salesforce | googlesheets | googleforms
   platform         String    @default("shopify") @db.VarChar(32)
   /// One store belongs to one panel account at a time. Shopify: the myshopify domain;
   /// WooCommerce: the site address without https:// (e.g. example.com/shop).
