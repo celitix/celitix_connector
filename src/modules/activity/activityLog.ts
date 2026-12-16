@@ -6,7 +6,7 @@ export type LogLevel = "info" | "warn" | "error";
 
 export interface StoreRef {
   id: number;
-  userSrno: string;
+  userSrno: number;
   shopDomain: string;
 }
 

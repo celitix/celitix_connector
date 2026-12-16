@@ -76,7 +76,7 @@ const events: Row[] = [];
 
 const baseStore = (): Row => ({
   id: 7,
-  userSrno: "1",
+  userSrno: 1,
   platform: "googlesheets",
   shopDomain: "google/googlesheets/abc",
   name: "Google Sheets",
@@ -293,7 +293,7 @@ describe("Sign in with Google", () => {
     );
     expect(db.oauthState.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        userSrno: "1",
+        userSrno: 1,
         platform: "google",
         shopDomain: "googlesheets:new",
       }) as unknown,
@@ -338,7 +338,7 @@ describe("Sign in with Google", () => {
   it("completes only for the account that started it, storing tokens encrypted", async () => {
     db.oauthState.findFirst.mockResolvedValue({
       stateHash: "h",
-      userSrno: "1",
+      userSrno: 1,
       platform: "google",
       shopDomain: "googlesheets:new",
       pendingId: "p1",
@@ -377,14 +377,14 @@ describe("Sign in with Google", () => {
     expect(db.oauthState.findFirst).toHaveBeenCalledWith({
       where: expect.objectContaining({
         pendingId: "p1",
-        userSrno: "1",
+        userSrno: 1,
       }) as unknown,
     });
     expect(sent[0]).toContain("https://oauth2.googleapis.com/token");
     expect(sent[0]).toContain("code_verifier=v1");
     const { data } = db.store.create.mock.calls[0]?.[0] as { data: Row };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "googlesheets",
       clientId: "google-sub-9",
     });
@@ -397,7 +397,7 @@ describe("Sign in with Google", () => {
   it("refuses an ID token issued to another app", async () => {
     db.oauthState.findFirst.mockResolvedValue({
       stateHash: "h",
-      userSrno: "1",
+      userSrno: 1,
       platform: "google",
       shopDomain: "googleforms:new",
       pendingId: "p1",
@@ -459,7 +459,7 @@ describe("Google Sheets sync", () => {
     expect(events).toHaveLength(1);
     const [event] = events;
     expect(event).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 7,
       topic: "row.ready",
       reference: "L3",
@@ -532,7 +532,7 @@ describe("Google Sheets sync", () => {
     const res = await auth(request(app).get("/api/stores/7/google"));
     expect(res.status).toBe(404);
     expect(db.store.findFirst).toHaveBeenCalledWith({
-      where: { id: 7, userSrno: "1" },
+      where: { id: 7, userSrno: 1 },
     });
   });
 });
@@ -593,7 +593,7 @@ describe("Google disconnect", () => {
       refreshTokenEnc: null,
     });
     expect(db.messageRule.updateMany).toHaveBeenCalledWith({
-      where: { storeId: 7, userSrno: "1" },
+      where: { storeId: 7, userSrno: 1 },
       data: { enabled: false },
     });
   });

@@ -271,7 +271,7 @@ const requireWebhooks = () => {
 
 export const connect = async (
   platform: FreshworksPlatform,
-  userSrno: string,
+  userSrno: number,
   body: Rec,
 ): Promise<Store> => {
   const product = PRODUCTS[platform];

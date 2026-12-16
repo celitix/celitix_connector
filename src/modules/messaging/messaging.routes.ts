@@ -41,7 +41,7 @@ export const messagingRouter = Router();
 // arrive without a panel session, and it is never returned to the browser.
 const syncApiKey = async (
   authorization: string,
-  userSrno: string,
+  userSrno: number,
 ): Promise<boolean> => {
   const apiKey = await fetchPanelApiKey(authorization);
   if (!apiKey) return false;
@@ -58,7 +58,7 @@ const syncApiKey = async (
   return true;
 };
 
-const hasSettings = async (userSrno: string) =>
+const hasSettings = async (userSrno: number) =>
   Boolean(
     await prisma.messagingSettings.findUnique({
       where: { userSrno },
@@ -86,7 +86,7 @@ const parseWabaNumber = (value: unknown): string => {
 };
 
 const whatsappTemplates = async (
-  userSrno: string,
+  userSrno: number,
   wabaNumber: string,
 ): Promise<Template[]> => {
   const settings = await prisma.messagingSettings.findUnique({
@@ -143,7 +143,7 @@ const toMessage = async (row: MessageRule) => {
 };
 
 const requireRule = async (
-  userSrno: string,
+  userSrno: number,
   id: unknown,
 ): Promise<MessageRule> => {
   const row = await prisma.messageRule.findFirst({
@@ -179,7 +179,7 @@ const parseSmsTemplate = (raw: unknown): Template => {
  * target: channel, user (direct message) or thread (reply to the Slack message itself).
  */
 const parseSlackTemplate = async (
-  userSrno: string,
+  userSrno: number,
   raw: unknown,
   store: { id: number },
   definition: EventDefinition,
@@ -242,7 +242,7 @@ const parseSlackTemplate = async (
 };
 
 /** A Slack alert can be switched on only while its workspace (of this account) works. */
-const workspaceReady = async (userSrno: string, id: unknown) => {
+const workspaceReady = async (userSrno: number, id: unknown) => {
   const workspace = await slack.requireSlack(userSrno, id).catch(() => null);
   return workspace?.status === "active";
 };
@@ -270,7 +270,7 @@ const parseFixedNumbers = (raw: unknown): string | null => {
 
 /** WhatsApp templates are read from Celitix, not trusted from the browser. */
 const findWhatsappTemplate = async (
-  userSrno: string,
+  userSrno: number,
   raw: unknown,
 ): Promise<Template> => {
   const t = rec(raw);
@@ -314,7 +314,7 @@ const parseBindings = (
 };
 
 const parseRule = async (
-  userSrno: string,
+  userSrno: number,
   body: Record<string, unknown>,
   existing?: MessageRule,
 ) => {

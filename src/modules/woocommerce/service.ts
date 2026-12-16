@@ -262,7 +262,7 @@ const sync = async (store: Store, events = enabledEvents(store)) => {
   return updated;
 };
 
-const assertAvailable = async (site: string, userSrno: string) => {
+const assertAvailable = async (site: string, userSrno: number) => {
   const existing = await prisma.store.findUnique({
     where: { shopDomain: site },
   });
@@ -280,7 +280,7 @@ const assertAvailable = async (site: string, userSrno: string) => {
 
 /** Checks the keys against the store and saves it (new, or the same store again). */
 const saveStore = async (
-  userSrno: string,
+  userSrno: number,
   site: string,
   creds: Credentials,
 ): Promise<Store> => {
@@ -381,7 +381,7 @@ const saveStore = async (
   return store;
 };
 
-export const connect = (userSrno: string, body: Rec) => {
+export const connect = (userSrno: number, body: Rec) => {
   const site = parseSiteUrl(body.siteUrl);
   return saveStore(userSrno, site, {
     key: apiKey(body.consumerKey, "ck", "Consumer key"),
@@ -393,7 +393,7 @@ export const connect = (userSrno: string, body: Rec) => {
  * "Connect with WooCommerce": the address of the store's own approval page. `user_id`
  * is a random, single-use value that ties the keys to this request and this account.
  */
-export const startAuthorize = async (userSrno: string, body: Rec) => {
+export const startAuthorize = async (userSrno: number, body: Rec) => {
   if (!features.webhooksEnabled) {
     throw new HttpError(
       409,
@@ -474,7 +474,7 @@ export const returned = async (p: { success: unknown; userId: unknown }) => {
 };
 
 export const completeAuthorize = async (
-  userSrno: string,
+  userSrno: number,
   pendingId: unknown,
 ) => {
   const invalid = () =>

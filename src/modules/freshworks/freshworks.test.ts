@@ -103,7 +103,7 @@ const fakeFreshdesk = () => {
 
 const fdStore = (extra: Record<string, unknown> = {}) => ({
   id: 7,
-  userSrno: "1",
+  userSrno: 1,
   platform: "freshdesk",
   shopDomain: "acme.freshdesk.com",
   name: "acme",
@@ -205,7 +205,7 @@ describe("Freshdesk connect", () => {
   });
 
   it("refuses an account connected to another panel account", async () => {
-    db.store.findUnique.mockResolvedValue(fdStore({ userSrno: "2" }));
+    db.store.findUnique.mockResolvedValue(fdStore({ userSrno: 2 }));
     expect((await connect()).status).toBe(409);
     expect(db.store.create).not.toHaveBeenCalled();
   });
@@ -224,7 +224,7 @@ describe("Freshdesk connect", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "freshdesk",
       shopDomain: "acme.freshdesk.com",
       name: "Support",
@@ -242,7 +242,7 @@ describe("Freshdesk webhook setup", () => {
       .set("Authorization", "Bearer owner-b");
     expect(res.status).toBe(404);
     expect(db.store.findFirst).toHaveBeenCalledWith({
-      where: { id: 7, userSrno: "2" },
+      where: { id: 7, userSrno: 2 },
     });
 
     db.store.findFirst.mockResolvedValue(fdStore());
@@ -334,7 +334,7 @@ describe("Freshdesk webhooks", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 7,
       topic: "ticket.update",
       resourceId: "245",
@@ -422,7 +422,7 @@ describe("Freshsales", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "freshsales",
       shopDomain: "acme-org.myfreshworks.com",
     });
@@ -465,7 +465,7 @@ describe("Freshsales", () => {
     expect((await send("contact.create")).status).toBe(200);
     expect(db.event.create).toHaveBeenCalledTimes(1);
     expect(db.event.create.mock.calls[0]?.[0]).toMatchObject({
-      data: { userSrno: "1", topic: "contact.create", resourceId: "10245" },
+      data: { userSrno: 1, topic: "contact.create", resourceId: "10245" },
     });
   });
 });

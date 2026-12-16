@@ -9,14 +9,16 @@ import { logger } from "../lib/logger";
 
 const CACHE_MS = 60_000;
 const MAX_CACHE = 5_000;
-const USER_SRNO = /^\d{1,20}$/;
+const USER_SRNO = /^\d{1,10}$/;
+/** user_srno is a signed INT column. */
+const MAX_USER_SRNO = 2_147_483_647;
 
-const cache = new Map<string, { userSrno: string; expires: number }>();
+const cache = new Map<string, { userSrno: number; expires: number }>();
 
 /** For tests. */
 export const clearAuthCache = () => cache.clear();
 
-const identify = async (token: string): Promise<string> => {
+const identify = async (token: string): Promise<number> => {
   // The token itself is never kept, only its hash.
   const key = sha256(token);
   const cached = cache.get(key);
@@ -56,11 +58,12 @@ const identify = async (token: string): Promise<string> => {
   // Every connector, message and log belongs to the account's userSrno, and only to it.
   const record = Array.isArray(parsed.data) ? rec(parsed.data[0]) : {};
   const raw = record.userSrno;
-  const userSrno =
+  const text =
     typeof raw === "number" || typeof raw === "string"
       ? String(raw).trim()
       : "";
-  if (!USER_SRNO.test(userSrno)) {
+  const userSrno = USER_SRNO.test(text) ? Number(text) : 0;
+  if (userSrno < 1 || userSrno > MAX_USER_SRNO) {
     throw new HttpError(403, "Only account owners can manage connectors");
   }
 
@@ -86,7 +89,7 @@ export const requirePanelUser = async (
   const asked: unknown = req.query.userSrno;
   if (
     asked !== undefined &&
-    (typeof asked !== "string" || asked.trim() !== userSrno)
+    (typeof asked !== "string" || asked.trim() !== String(userSrno))
   ) {
     throw new HttpError(403, "This request is for a different account");
   }
@@ -95,7 +98,7 @@ export const requirePanelUser = async (
 };
 
 /** The signed-in account. Only valid behind requirePanelUser. */
-export const userOf = (req: Request): string => {
+export const userOf = (req: Request): number => {
   if (!req.userSrno) throw new HttpError(401, "Missing authorization token");
   return req.userSrno;
 };

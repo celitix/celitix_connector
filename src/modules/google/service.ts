@@ -1505,7 +1505,7 @@ const challengeOf = (verifier: string) =>
 const newSourceState = () => ({ registered: [], failed: [], source: null });
 
 const saveAccount = async (
-  userSrno: string,
+  userSrno: number,
   target: { platform: GooglePlatform; storeId: number | null },
   tokens: Awaited<ReturnType<typeof tokenRequest>>,
 ): Promise<Store> => {
@@ -1573,7 +1573,7 @@ const saveAccount = async (
   return store;
 };
 
-const requireOwn = async (userSrno: string, id: unknown): Promise<Store> => {
+const requireOwn = async (userSrno: number, id: unknown): Promise<Store> => {
   const store = await prisma.store.findFirst({
     where: { id: pathId(id, "Account"), userSrno },
   });
@@ -1582,7 +1582,7 @@ const requireOwn = async (userSrno: string, id: unknown): Promise<Store> => {
   return store;
 };
 
-export const startOauth = async (userSrno: string, body: Rec) => {
+export const startOauth = async (userSrno: number, body: Rec) => {
   if (!features.googleOauthEnabled) {
     throw new HttpError(
       409,
@@ -1658,7 +1658,7 @@ export const parkOauthCode = async (p: { state: unknown; code: unknown }) => {
     : null;
 };
 
-export const completeOauth = async (userSrno: string, pendingId: unknown) => {
+export const completeOauth = async (userSrno: number, pendingId: unknown) => {
   const invalid = () =>
     new HttpError(
       400,
@@ -1711,7 +1711,7 @@ export const completeOauth = async (userSrno: string, pendingId: unknown) => {
 // ---- panel endpoints ----
 
 /** For Google Picker in the browser: a short-lived token limited to drive.file. */
-export const picker = async (userSrno: string, id: unknown) => {
+export const picker = async (userSrno: number, id: unknown) => {
   const store = await requireOwn(userSrno, id);
   const product = requireActive(store);
   if (!env.GOOGLE_PICKER_API_KEY || !env.GOOGLE_PROJECT_NUMBER) {
@@ -1726,7 +1726,7 @@ export const picker = async (userSrno: string, id: unknown) => {
 };
 
 /** The connected file and how its sync is doing, for the setup screen. */
-export const details = async (userSrno: string, id: unknown) => {
+export const details = async (userSrno: number, id: unknown) => {
   const store = await requireOwn(userSrno, id);
   const { source, sync: state = null, push = null } = stateOf(store);
   return {
@@ -1752,14 +1752,14 @@ export const details = async (userSrno: string, id: unknown) => {
   };
 };
 
-export const inspect = async (userSrno: string, id: unknown, body: Rec) =>
+export const inspect = async (userSrno: number, id: unknown, body: Rec) =>
   inspectFile(await requireOwn(userSrno, id), body);
 
-export const setSource = async (userSrno: string, id: unknown, body: Rec) =>
+export const setSource = async (userSrno: number, id: unknown, body: Rec) =>
   setSourceOf(await requireOwn(userSrno, id), body);
 
 /** Another tab of the same Google account, as a connection of its own: no new sign-in. */
-export const addTab = async (userSrno: string, id: unknown, body: Rec) => {
+export const addTab = async (userSrno: number, id: unknown, body: Rec) => {
   const store = await requireOwn(userSrno, id);
   requireActive(store);
   if (store.platform !== "googlesheets")
@@ -1794,7 +1794,7 @@ export const addTab = async (userSrno: string, id: unknown, body: Rec) => {
   }
 };
 
-export const syncNow = async (userSrno: string, id: unknown) => {
+export const syncNow = async (userSrno: number, id: unknown) => {
   const store = await requireOwn(userSrno, id);
   requireActive(store);
   if (!sourceOf(store)) throw new HttpError(409, "Choose the file first");

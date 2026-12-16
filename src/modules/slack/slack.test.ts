@@ -57,7 +57,7 @@ vi.stubGlobal(
 
 const slackStore = (extra: Record<string, unknown> = {}) => ({
   id: 7,
-  userSrno: "1",
+  userSrno: 1,
   platform: "slack",
   shopDomain: "acme.slack.com",
   name: "Acme",
@@ -221,7 +221,7 @@ describe("Slack events endpoint", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 7,
       topic: "message",
       webhookId: "slack:Ev0001",
@@ -318,7 +318,7 @@ describe("Sign in with Slack", () => {
     expect(db.oauthState.findFirst).toHaveBeenLastCalledWith({
       where: expect.objectContaining({
         pendingId: "p1",
-        userSrno: "2",
+        userSrno: 2,
         platform: "slack",
       }) as object,
     });
@@ -368,7 +368,7 @@ describe("Sign in with Slack", () => {
     });
     vi.spyOn(slackHttp, "request").mockImplementation(handler);
     parked();
-    db.store.findFirst.mockResolvedValue(slackStore({ userSrno: "2" }));
+    db.store.findFirst.mockResolvedValue(slackStore({ userSrno: 2 }));
     expect((await complete()).status).toBe(409);
 
     parked();
@@ -384,7 +384,7 @@ describe("Sign in with Slack", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "slack",
       shopDomain: "acme.slack.com",
       clientId: TEAM,
@@ -410,11 +410,11 @@ describe("Posting to Slack", () => {
         { workspace_id: 7, target: "channel", channel_id: "C0LEADS123" },
         "hi",
         {},
-        "2",
+        2,
       ),
     ).rejects.toThrow(/removed/);
     expect(db.store.findFirst).toHaveBeenCalledWith({
-      where: { id: 7, userSrno: "2", platform: "slack" },
+      where: { id: 7, userSrno: 2, platform: "slack" },
     });
 
     db.store.findFirst.mockResolvedValue(slackStore());
@@ -424,7 +424,7 @@ describe("Posting to Slack", () => {
       {
         slack: { channel_id: "C0LEADS123", thread_ts: "1765180800.000100" },
       },
-      "1",
+      1,
     );
     const post = calls.find((c) => c.method === "chat.postMessage");
     expect(post?.auth).toBe(`Bearer ${BOT}`);
@@ -446,7 +446,7 @@ describe("Posting to Slack", () => {
         { workspace_id: 7, target: "channel", channel_id: "C0LEADS123" },
         "hi",
         {},
-        "1",
+        1,
       ),
     ).rejects.toThrow();
     expect(current()).toMatchObject({

@@ -57,7 +57,7 @@ vi.stubGlobal(
 
 const sfStore = (extra: Record<string, unknown> = {}) => ({
   id: 9,
-  userSrno: "1",
+  userSrno: 1,
   platform: "salesforce",
   shopDomain: `${INSTANCE}/${ORG}`,
   name: "Salesforce (a@acme.test)",
@@ -177,10 +177,10 @@ describe("Sign in with Salesforce", () => {
     );
     expect(url.hostname).toBe("acme.my.salesforce.com");
     const { data } = db.oauthState.create.mock.calls[0]?.[0] as {
-      data: { codeEnc: string; userSrno: string; shopDomain: string };
+      data: { codeEnc: string; userSrno: number; shopDomain: string };
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       shopDomain: "acme.my.salesforce.com",
     });
     const { verifier } = JSON.parse(decrypt(data.codeEnc) ?? "{}") as {
@@ -242,7 +242,7 @@ describe("Sign in with Salesforce", () => {
     expect(db.oauthState.findFirst).toHaveBeenLastCalledWith({
       where: expect.objectContaining({
         pendingId: "p1",
-        userSrno: "2",
+        userSrno: 2,
         platform: "salesforce",
       }) as object,
     });
@@ -280,7 +280,7 @@ describe("Sign in with Salesforce", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "salesforce",
       shopDomain: `${INSTANCE}/${ORG}`,
       clientId: LOGIN,
@@ -326,7 +326,7 @@ describe("Sign in with Salesforce", () => {
     vi.spyOn(salesforceHttp, "request").mockImplementation(
       fakeSalesforce(token(`https://${INSTANCE}`)).handler,
     );
-    db.store.findUnique.mockResolvedValue(sfStore({ userSrno: "2" }));
+    db.store.findUnique.mockResolvedValue(sfStore({ userSrno: 2 }));
     expect((await complete()).status).toBe(409);
     expect(db.store.create).not.toHaveBeenCalled();
   });
@@ -409,9 +409,7 @@ describe("Polling", () => {
       "Lead.create 00Q5g00000CHGAAAAA",
       "Lead.update 00Q5g00000CHGAAAAA",
     ]);
-    expect(stored.every((d) => d.userSrno === "1" && d.storeId === 9)).toBe(
-      true,
-    );
+    expect(stored.every((d) => d.userSrno === 1 && d.storeId === 9)).toBe(true);
     // Only the fields asked for are kept.
     expect(
       JSON.parse(decrypt(stored[0]?.payloadEnc as string) ?? "{}"),

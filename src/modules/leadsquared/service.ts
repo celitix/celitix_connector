@@ -236,7 +236,7 @@ const sync = async (store: Store, events = enabledEvents(store)) => {
   return updated;
 };
 
-export const connect = async (userSrno: string, body: Rec): Promise<Store> => {
+export const connect = async (userSrno: number, body: Rec): Promise<Store> => {
   const host = text(body.host) ?? "";
   if (!LSQ_HOSTS.includes(host))
     throw new HttpError(400, "Choose your LeadSquared API host");

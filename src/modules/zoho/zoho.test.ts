@@ -141,7 +141,7 @@ const fakeZoho = () => {
 
 const crmStore = (extra: Record<string, unknown> = {}) => ({
   id: 7,
-  userSrno: "1",
+  userSrno: 1,
   platform: "zoho",
   shopDomain: "www.zohoapis.in/abcd1234",
   name: "Zoho Sales",
@@ -228,7 +228,7 @@ describe("Zoho CRM connect", () => {
     const { zoho, handler } = fakeZoho();
     vi.spyOn(zohoHttp, "request").mockImplementation(handler);
     db.store.findUnique.mockResolvedValue(
-      crmStore({ userSrno: "2", status: "active" }),
+      crmStore({ userSrno: 2, status: "active" }),
     );
     expect((await connect()).status).toBe(409);
     expect(zoho.calls).toEqual([]);
@@ -248,7 +248,7 @@ describe("Zoho CRM connect", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "zoho",
       authType: "self_client",
       name: "Zoho Sales",
@@ -354,7 +354,7 @@ describe("Zoho CRM channels and notifications", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 7,
       topic: "Deals.create",
       resourceId: "42",
@@ -430,7 +430,7 @@ describe("Zoho Desk", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 7,
       topic: "Ticket_Add",
       resourceId: "9",
@@ -477,7 +477,7 @@ describe("Sign in with Zoho", () => {
     expect(url.searchParams.get("scope")).toContain("Desk.webhooks.CREATE");
     expect(db.oauthState.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        userSrno: "1",
+        userSrno: 1,
         platform: "zohodesk",
         shopDomain: "in:60001234",
       }) as object,
@@ -536,7 +536,7 @@ describe("Sign in with Zoho", () => {
     expect(db.oauthState.findFirst).toHaveBeenLastCalledWith({
       where: expect.objectContaining({
         pendingId: "p1",
-        userSrno: "2",
+        userSrno: 2,
         platform: "zoho",
       }) as object,
     });
@@ -553,7 +553,7 @@ describe("Tenancy", () => {
       .set("Authorization", "Bearer owner-b");
     expect(res.status).toBe(404);
     expect(db.store.findFirst).toHaveBeenCalledWith({
-      where: { id: 7, userSrno: "2" },
+      where: { id: 7, userSrno: 2 },
     });
     expect(zoho.calls).toEqual([]);
   });

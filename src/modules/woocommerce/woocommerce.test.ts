@@ -196,7 +196,7 @@ describe("WooCommerce events", () => {
 describe("WooCommerce webhooks", () => {
   const store = {
     id: 12,
-    userSrno: "1",
+    userSrno: 1,
     platform: "woocommerce",
     shopDomain: SITE,
     status: "active",
@@ -260,7 +260,7 @@ describe("WooCommerce webhooks", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 12,
       webhookId: "d-1",
       topic: "order.updated",
@@ -306,7 +306,7 @@ describe("WooCommerce connect", () => {
   it("refuses a site connected to another account", async () => {
     db.store.findUnique.mockResolvedValue({
       id: 3,
-      userSrno: "2",
+      userSrno: 2,
       status: "active",
       platform: "woocommerce",
     });
@@ -352,7 +352,7 @@ describe("WooCommerce connect", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "woocommerce",
       shopDomain: SITE,
     });

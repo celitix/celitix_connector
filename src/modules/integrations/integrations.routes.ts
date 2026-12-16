@@ -426,7 +426,7 @@ const parseLogId = (id: unknown) => {
   };
 };
 
-const requireLog = async (userSrno: string, id: unknown) => {
+const requireLog = async (userSrno: number, id: unknown) => {
   const { eventId, executionId } = parseLogId(id);
   const event = await prisma.event.findFirst({
     where: { id: eventId, userSrno },

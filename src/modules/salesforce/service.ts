@@ -599,7 +599,7 @@ const loginHostFrom = (body: Rec) => {
   throw new HttpError(400, "Choose production or your My Domain");
 };
 
-export const startOauth = async (userSrno: string, body: unknown) => {
+export const startOauth = async (userSrno: number, body: unknown) => {
   if (!features.salesforceOauthEnabled)
     throw new HttpError(
       409,
@@ -693,7 +693,7 @@ const identityOf = async (data: Rec) => {
 };
 
 const saveAccount = async (
-  userSrno: string,
+  userSrno: number,
   host: string,
   data: Rec,
 ): Promise<Store> => {
@@ -791,7 +791,7 @@ const saveAccount = async (
 };
 
 /** Single use, and only for the account that started the flow. */
-export const completeOauth = async (userSrno: string, pendingId: unknown) => {
+export const completeOauth = async (userSrno: number, pendingId: unknown) => {
   const invalid = () =>
     new HttpError(
       400,

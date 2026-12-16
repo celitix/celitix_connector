@@ -218,7 +218,7 @@ const orgInput = (value: unknown, required: boolean) => {
 };
 
 /** Self Client: the user supplies their own client, a one-time code and the org id. */
-export const connect = async (userSrno: string, body: Rec): Promise<Store> => {
+export const connect = async (userSrno: number, body: Rec): Promise<Store> => {
   const region = regionNamed(body.region);
   const org = orgInput(body.orgId, true);
   const clientId = credential(body.clientId, "Client ID");
@@ -252,7 +252,7 @@ export const connect = async (userSrno: string, body: Rec): Promise<Store> => {
  * Sign in with Zoho: the server's own client, so the user copies nothing. The
  * Organization ID is needed only when the account has several Desk organizations.
  */
-export const startOauth = (userSrno: string, body: Rec) =>
+export const startOauth = (userSrno: number, body: Rec) =>
   startSignIn(
     userSrno,
     "zohodesk",
@@ -261,7 +261,7 @@ export const startOauth = (userSrno: string, body: Rec) =>
     SIGN_IN_SCOPES,
   );
 
-export const completeOauth = async (userSrno: string, pendingId: unknown) => {
+export const completeOauth = async (userSrno: number, pendingId: unknown) => {
   const { code, regionName, detail } = await takeSignIn(
     userSrno,
     "zohodesk",

@@ -43,7 +43,7 @@ const execution = (
 });
 const event = (id: number, status: string, executions: unknown[]) => ({
   id,
-  userSrno: "1",
+  userSrno: 1,
   storeId: 1,
   topic: "orders/create",
   status,
@@ -129,10 +129,10 @@ describe("event logs", () => {
     ];
     const query = Prisma.sql(strings, ...values);
     expect(query.sql).toContain("e.user_srno = ?");
-    expect(query.values).toContain("1");
+    expect(query.values).toContain(1);
     expect(query.values).toContain("failed");
     expect(db.event.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: [4, 3] }, userSrno: "1" } }),
+      expect.objectContaining({ where: { id: { in: [4, 3] }, userSrno: 1 } }),
     );
   });
 
@@ -149,7 +149,7 @@ describe("event logs", () => {
       }),
     ]);
     expect(db.event.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 3, userSrno: "1" } }),
+      expect.objectContaining({ where: { id: 3, userSrno: 1 } }),
     );
     const all = await api("get", "/logs/3");
     expect(
@@ -171,7 +171,7 @@ describe("event logs", () => {
     expect(res.status).toBe(200);
     expect(db.event.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 3, userSrno: "1", status: "failed" },
+        where: { id: 3, userSrno: 1, status: "failed" },
       }),
     );
   });

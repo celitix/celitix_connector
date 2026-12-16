@@ -165,7 +165,7 @@ describe("LeadSquared connect", () => {
   it("refuses keys connected to another account", async () => {
     db.store.findUnique.mockResolvedValue({
       id: 3,
-      userSrno: "2",
+      userSrno: 2,
       status: "active",
       platform: "leadsquared",
     });
@@ -183,7 +183,7 @@ describe("LeadSquared connect", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       platform: "leadsquared",
       name: "Sales CRM",
     });
@@ -202,7 +202,7 @@ describe("LeadSquared connect", () => {
     vi.spyOn(lsqHttp, "request").mockImplementation(handler);
     const store = {
       id: 7,
-      userSrno: "1",
+      userSrno: 1,
       platform: "leadsquared",
       shopDomain: `${KEYS.host}/abcd1234`,
       status: "active",
@@ -256,7 +256,7 @@ describe("LeadSquared connect", () => {
 describe("LeadSquared webhooks", () => {
   const store = {
     id: 7,
-    userSrno: "1",
+    userSrno: 1,
     platform: "leadsquared",
     status: "active",
     webhookSecretEnc: encrypt(SECRET),
@@ -303,7 +303,7 @@ describe("LeadSquared webhooks", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 7,
       topic: "lead.create",
       resourceId: "abc-1",

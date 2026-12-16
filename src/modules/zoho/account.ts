@@ -14,7 +14,7 @@ const isUniqueViolation = (error: unknown) => rec(error).code === "P2002";
 /** Refuses an account another panel account holds, before a one-time code is spent. */
 export const assertAvailable = async (
   domain: string,
-  userSrno: string,
+  userSrno: number,
   message: string,
 ) => {
   const taken = await prisma.store.findUnique({
@@ -25,7 +25,7 @@ export const assertAvailable = async (
 };
 
 export interface SaveInput {
-  userSrno: string;
+  userSrno: number;
   platform: ZohoProduct;
   domain: string;
   authType: "oauth" | "self_client";

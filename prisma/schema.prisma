@@ -14,7 +14,7 @@ datasource db {
 /// A connected account on a platform (a Shopify or WooCommerce store).
 model Store {
   id               Int       @id @default(autoincrement())
-  userSrno         String    @map("user_srno") @db.VarChar(32)
+  userSrno         Int       @map("user_srno")
   /// shopify | woocommerce | leadsquared | zoho | zohodesk | freshdesk | freshsales | slack | salesforce | googlesheets | googleforms
   platform         String    @default("shopify") @db.VarChar(32)
   /// One store belongs to one panel account at a time. Shopify: the myshopify domain;
@@ -60,7 +60,7 @@ model Store {
 /// A Google Sheets row or Google Forms response already seen, so none is sent twice
 /// (also after old events are purged).
 model GoogleRow {
-  userSrno    String   @map("user_srno") @db.VarChar(32)
+  userSrno    Int      @map("user_srno")
   storeId     Int      @map("store_id")
   /// The sheet's lead ID, or the form's response ID.
   rowId       String   @map("row_id") @db.VarChar(200)
@@ -83,7 +83,7 @@ model GoogleRow {
 /// A started OAuth flow. Only the account that started it can complete it.
 model OauthState {
   stateHash  String   @id @map("state_hash") @db.VarChar(64)
-  userSrno   String   @map("user_srno") @db.VarChar(32)
+  userSrno   Int      @map("user_srno")
   platform   String   @default("shopify") @db.VarChar(32)
   shopDomain String   @map("shop_domain") @db.VarChar(255)
   pendingId  String?  @unique @map("pending_id") @db.VarChar(64)
@@ -99,7 +99,7 @@ model OauthState {
 /// A received webhook, and the persistent queue the worker processes.
 model Event {
   id            Int       @id @default(autoincrement())
-  userSrno      String    @map("user_srno") @db.VarChar(32)
+  userSrno      Int       @map("user_srno")
   storeId       Int       @map("store_id")
   webhookId     String    @map("webhook_id") @db.VarChar(255)
   topic         String    @db.VarChar(100)
@@ -135,7 +135,7 @@ model Event {
 /// What a message rule did for one event.
 model Execution {
   id         Int      @id @default(autoincrement())
-  userSrno   String   @map("user_srno") @db.VarChar(32)
+  userSrno   Int      @map("user_srno")
   eventId    Int      @map("event_id")
   /// The message rule. Not a foreign key: history stays when a rule is deleted.
   ruleId     Int      @map("rule_id")
@@ -160,7 +160,7 @@ model Execution {
 
 /// The account's Celitix API key (encrypted), copied from the panel.
 model MessagingSettings {
-  userSrno   String   @id @map("user_srno") @db.VarChar(32)
+  userSrno   Int      @id @map("user_srno")
   apiKeyEnc  String   @map("api_key_enc") @db.Text
   wabaNumber String?  @map("waba_number") @db.VarChar(20)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.DateTime(3)
@@ -171,7 +171,7 @@ model MessagingSettings {
 /// A WhatsApp or SMS message sent when a store event happens.
 model MessageRule {
   id          Int       @id @default(autoincrement())
-  userSrno    String    @map("user_srno") @db.VarChar(32)
+  userSrno    Int       @map("user_srno")
   storeId     Int       @map("store_id")
   event       String    @db.VarChar(64)
   /// whatsapp | sms
@@ -199,7 +199,7 @@ model MessageRule {
 /// What happened to an account's connections, shown in the panel.
 model ActivityLog {
   id         Int      @id @default(autoincrement())
-  userSrno   String   @map("user_srno") @db.VarChar(32)
+  userSrno   Int      @map("user_srno")
   /// Not a foreign key: the log outlives a removed store.
   storeId    Int?     @map("store_id")
   shopDomain String?  @map("shop_domain") @db.VarChar(255)

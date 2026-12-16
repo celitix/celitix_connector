@@ -237,7 +237,7 @@ const registered = (events: string[]) => ({
 });
 
 /** A Slack workspace of this account. */
-export const requireSlack = async (userSrno: string, id: unknown) => {
+export const requireSlack = async (userSrno: number, id: unknown) => {
   const value =
     typeof id === "number" || (typeof id === "string" && /^\d{1,10}$/.test(id))
       ? Number(id)
@@ -253,7 +253,7 @@ export const requireSlack = async (userSrno: string, id: unknown) => {
 
 // ---- Sign in with Slack ----
 
-export const startOauth = async (userSrno: string) => {
+export const startOauth = async (userSrno: number) => {
   if (!features.slackOauthEnabled)
     throw new HttpError(
       409,
@@ -308,7 +308,7 @@ export const parkOauthCode = async (p: { state: unknown; code: unknown }) => {
 };
 
 /** Exchanges the code, checks app, team, token type and scopes, then saves the workspace. */
-const saveAccount = async (userSrno: string, code: string): Promise<Store> => {
+const saveAccount = async (userSrno: number, code: string): Promise<Store> => {
   const data = await call(
     "oauth.v2.access",
     { code, redirect_uri: settings.redirectUri },
@@ -410,7 +410,7 @@ const saveAccount = async (userSrno: string, code: string): Promise<Store> => {
 };
 
 /** Single use, and only for the account that started the flow. */
-export const completeOauth = async (userSrno: string, pendingId: unknown) => {
+export const completeOauth = async (userSrno: number, pendingId: unknown) => {
   const invalid = () =>
     new HttpError(
       400,
@@ -726,13 +726,13 @@ const channelsOf = async (store: Store): Promise<SlackChannel[]> =>
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-export const users = async (userSrno: string, id: unknown) =>
+export const users = async (userSrno: number, id: unknown) =>
   usersOf(await requireSlack(userSrno, id));
-export const channels = async (userSrno: string, id: unknown) =>
+export const channels = async (userSrno: number, id: unknown) =>
   channelsOf(await requireSlack(userSrno, id));
 
 /** Status for the panel: access, permissions, events and watched channels. */
-export const details = async (userSrno: string, id: unknown) => {
+export const details = async (userSrno: number, id: unknown) => {
   const store = await requireSlack(userSrno, id);
   const granted = store.scopes.split(",").filter(Boolean);
   return {
@@ -751,7 +751,7 @@ export const details = async (userSrno: string, id: unknown) => {
 
 /** Which channels "New Channel Message" listens to (none chosen = every channel). */
 export const setWatch = async (
-  userSrno: string,
+  userSrno: number,
   id: unknown,
   list: unknown,
 ) => {
@@ -797,7 +797,7 @@ export const send = async (
   template: SlackTarget,
   message: string,
   normalized: Rec,
-  userSrno: string,
+  userSrno: number,
 ): Promise<string> => {
   const store = await prisma.store.findFirst({
     where: {

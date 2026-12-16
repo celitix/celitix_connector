@@ -55,6 +55,10 @@ const panel = vi.fn((input: string | URL | Request, init?: RequestInit) => {
     return Promise.resolve(
       json(200, { statusCode: 200, data: [{ userSrno: 2 }] }),
     );
+  if (auth === "Bearer too-big")
+    return Promise.resolve(
+      json(200, { statusCode: 200, data: [{ userSrno: "2147483648" }] }),
+    );
   if (auth === "Bearer agent")
     return Promise.resolve(
       json(200, { statusCode: 200, data: { name: "Agent" } }),
@@ -110,10 +114,15 @@ describe("panel authentication", () => {
       (await request(app).get("/api/me").set("Authorization", "Bearer agent"))
         .status,
     ).toBe(403);
+    // user_srno is an INT column: an account number past its range is refused.
+    expect(
+      (await request(app).get("/api/me").set("Authorization", "Bearer too-big"))
+        .status,
+    ).toBe(403);
     const me = await request(app)
       .get("/api/me")
       .set("Authorization", "Bearer owner-a");
-    expect(me.body).toEqual({ success: true, data: { userSrno: "1" } });
+    expect(me.body).toEqual({ success: true, data: { userSrno: 1 } });
   });
 
   it("refuses a userSrno in the URL that is not the token's", async () => {
@@ -138,7 +147,7 @@ describe("panel authentication", () => {
       .set("Authorization", "Bearer owner-b");
     expect(res.status).toBe(404);
     expect(db.store.findFirst).toHaveBeenCalledWith({
-      where: { id: 5, userSrno: "2" },
+      where: { id: 5, userSrno: 2 },
     });
   });
 
@@ -194,7 +203,7 @@ describe("Shopify webhooks", () => {
   it("stores the event under the store's own user_srno, encrypted", async () => {
     db.store.findUnique.mockResolvedValue({
       id: 9,
-      userSrno: "1",
+      userSrno: 1,
       shopDomain: SHOP,
       authType: "oauth",
       status: "active",
@@ -212,7 +221,7 @@ describe("Shopify webhooks", () => {
       data: Record<string, unknown>;
     };
     expect(data).toMatchObject({
-      userSrno: "1",
+      userSrno: 1,
       storeId: 9,
       webhookId: "delivery-1",
       resourceId: "1001",
@@ -224,7 +233,7 @@ describe("Shopify webhooks", () => {
   it("treats a redelivered webhook as already received", async () => {
     db.store.findUnique.mockResolvedValue({
       id: 9,
-      userSrno: "1",
+      userSrno: 1,
       shopDomain: SHOP,
       authType: "oauth",
       status: "active",

@@ -251,7 +251,7 @@ export const requireOauth = () => {
  * (the chosen data centre, and for Zoho Desk the organization).
  */
 export const startSignIn = async (
-  userSrno: string,
+  userSrno: number,
   product: ZohoProduct,
   regionName: unknown,
   detail: string,
@@ -343,7 +343,7 @@ export const parkOauthCode = async (p: {
 
 /** Single use, and only for the account that started the flow. */
 export const takeSignIn = async (
-  userSrno: string,
+  userSrno: number,
   product: ZohoProduct,
   pendingId: unknown,
 ): Promise<{ code: string; regionName: RegionName; detail: string }> => {

@@ -78,7 +78,7 @@ const parseId = (id: unknown): number => {
 
 export const requireStore = async (
   id: unknown,
-  userSrno: string,
+  userSrno: number,
 ): Promise<Store> => {
   const store = await prisma.store.findFirst({
     where: { id: parseId(id), userSrno },
@@ -87,7 +87,7 @@ export const requireStore = async (
   return store;
 };
 
-export const listStores = (userSrno: string) =>
+export const listStores = (userSrno: number) =>
   prisma.store.findMany({
     where: { userSrno },
     orderBy: [{ connectedAt: "desc" }, { id: "desc" }],
@@ -117,7 +117,7 @@ const credential = (value: unknown, name: string): string => {
 
 const assertAvailable = async (
   shop: string,
-  userSrno: string,
+  userSrno: number,
 ): Promise<void> => {
   const existing = await prisma.store.findUnique({
     where: { shopDomain: shop },
@@ -169,7 +169,7 @@ const sync = async (
 
 /** Verifies the credentials against Shopify, then creates or updates the store. */
 const save = async (p: {
-  userSrno: string;
+  userSrno: number;
   shop: string;
   authType: "oauth" | "access_token" | "client_credentials";
   tokens: TokenSet;
@@ -269,7 +269,7 @@ const save = async (p: {
   return toPublicStore(store);
 };
 
-export const startOauth = async (userSrno: string, raw: unknown) => {
+export const startOauth = async (userSrno: number, raw: unknown) => {
   if (!features.shopifyOauthEnabled) {
     throw new HttpError(409, "OAuth is not configured on the server");
   }
@@ -325,7 +325,7 @@ export const parkOauthCode = async (p: {
   return count === 1 ? pendingId : null;
 };
 
-export const completeOauth = async (userSrno: string, pendingId: unknown) => {
+export const completeOauth = async (userSrno: number, pendingId: unknown) => {
   const invalid = () =>
     new HttpError(
       400,
@@ -361,7 +361,7 @@ export const completeOauth = async (userSrno: string, pendingId: unknown) => {
 };
 
 export const connectWithCredentials = async (
-  userSrno: string,
+  userSrno: number,
   body: Record<string, unknown>,
 ) => {
   const shop = requireShop(body.shop);
@@ -409,7 +409,7 @@ export const connectWithCredentials = async (
 // verify, syncStoreWebhooks, setEvents and disconnect serve every platform: other
 // platforms than Shopify are handed to their own service.
 
-export const verify = async (userSrno: string, id: unknown) => {
+export const verify = async (userSrno: number, id: unknown) => {
   const store = await requireStore(id, userSrno);
   const other = connectorOf(store);
   if (other) return toPublicStore(await other.verify(store));
@@ -428,7 +428,7 @@ export const verify = async (userSrno: string, id: unknown) => {
   return toPublicStore(updated);
 };
 
-export const syncStoreWebhooks = async (userSrno: string, id: unknown) => {
+export const syncStoreWebhooks = async (userSrno: number, id: unknown) => {
   const store = await requireStore(id, userSrno);
   return toPublicStore(
     await (connectorOf(store)?.syncWebhooks(store) ?? sync(store)),
@@ -446,7 +446,7 @@ const manualOf = (store: Store) =>
     : null;
 
 /** What the user pastes to add the webhook by hand. */
-export const webhookSetup = async (userSrno: string, id: unknown) => {
+export const webhookSetup = async (userSrno: number, id: unknown) => {
   const store = await requireStore(id, userSrno);
   const connector = manualOf(store);
   if (!connector)
@@ -455,7 +455,7 @@ export const webhookSetup = async (userSrno: string, id: unknown) => {
 };
 
 /** Lets Celitix add the webhook itself, where the platform allows it. */
-export const webhookAutoSetup = async (userSrno: string, id: unknown) => {
+export const webhookAutoSetup = async (userSrno: number, id: unknown) => {
   const store = await requireStore(id, userSrno);
   const connector = manualOf(store);
   if (!connector)
@@ -465,7 +465,7 @@ export const webhookAutoSetup = async (userSrno: string, id: unknown) => {
 
 /** Saves only the events Shopify confirmed; the rest are reported as failed. */
 export const setEvents = async (
-  userSrno: string,
+  userSrno: number,
   id: unknown,
   requested: unknown,
 ) => {
@@ -513,7 +513,7 @@ export const setEvents = async (
 };
 
 /** First call disconnects and keeps the history; a second call removes the store. */
-export const disconnect = async (userSrno: string, id: unknown) => {
+export const disconnect = async (userSrno: number, id: unknown) => {
   const store = await requireStore(id, userSrno);
   const other = connectorOf(store);
   if (other) return other.disconnect(store);

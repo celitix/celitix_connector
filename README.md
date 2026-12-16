@@ -133,15 +133,19 @@ pins them.
 
 The schema is [`prisma/schema.prisma`](prisma/schema.prisma); each change is a SQL file
 under [`prisma/migrations`](prisma/migrations), applied in order. Every table has
-`user_srno`.
+`user_srno` (INT, the panel account number).
 
 | Migration                              | Adds                                                         |
 | -------------------------------------- | ------------------------------------------------------------ |
 | `20261214000000_shopify_connector`     | All base tables: stores, events, rules, logs, sign-in states |
 | `20261214120000_woocommerce_connector` | The per-store webhook secret                                 |
 | `20261214150000_google_connector`      | Google rows (each sheet row or form response sent once)      |
+| `20261216000000_user_srno_int`         | Changes `user_srno` from text to INT on every table          |
 
 The later connectors (Zoho, Freshworks, Slack, Salesforce) need no schema change.
+
+Without Prisma, [`database/schema.sql`](database/schema.sql) creates the whole schema in one
+file, for an empty database: `mysql -u <user> -p <database> < database/schema.sql`.
 
 ### Apply them (every environment)
 

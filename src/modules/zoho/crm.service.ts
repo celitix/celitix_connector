@@ -178,7 +178,7 @@ const domainOf = (region: Region, key: string) =>
   `${region.api}/${sha256(key).slice(0, 8)}`;
 
 /** Self Client: the user supplies their own client and a one-time grant code. */
-export const connect = async (userSrno: string, body: Rec): Promise<Store> => {
+export const connect = async (userSrno: number, body: Rec): Promise<Store> => {
   const region = regionNamed(body.region);
   const clientId = credential(body.clientId, "Client ID");
   const clientSecret = credential(body.clientSecret, "Client secret");
@@ -209,10 +209,10 @@ export const connect = async (userSrno: string, body: Rec): Promise<Store> => {
 };
 
 /** Sign in with Zoho: returns Zoho's permission page. */
-export const startOauth = (userSrno: string, body: Rec) =>
+export const startOauth = (userSrno: number, body: Rec) =>
   startSignIn(userSrno, "zoho", body.region, "", SCOPES);
 
-export const completeOauth = async (userSrno: string, pendingId: unknown) => {
+export const completeOauth = async (userSrno: number, pendingId: unknown) => {
   const { code, regionName } = await takeSignIn(userSrno, "zoho", pendingId);
   const region = regionNamed(regionName);
   const clientSecret = secretFor(regionName);

@@ -368,7 +368,7 @@ storeRouter.get("/events", async (req, res) => {
   });
 });
 
-const requireEvent = async (id: unknown, userSrno: string) => {
+const requireEvent = async (id: unknown, userSrno: number) => {
   const event = await prisma.event.findFirst({
     where: { id: pathId(id, "Event"), userSrno },
     include: { store: { select: { shopDomain: true } } },
