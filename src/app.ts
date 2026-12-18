@@ -40,11 +40,14 @@ export const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", env.TRUST_PROXY);
 
+// No line per request: only errors are logged, by the error handler below, through
+// the req.log this gives every request.
 app.use(
   pinoHttp({
     logger,
-    // Query strings can hold OAuth codes; only the path is logged.
+    autoLogging: false,
     serializers: {
+      // Query strings can hold OAuth codes; only the path is logged.
       req: (req: { id: unknown; method: string; url: string }) => ({
         id: req.id,
         method: req.method,
